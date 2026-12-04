@@ -292,4 +292,3 @@ HouseGen.gh            ready-to-use definition
 ## References
 
 - DCLG (2015) *Technical housing standards – nationally described space standard*.
-- Mayor of London (2010) *London Housing Design Guide*, interim edition.
