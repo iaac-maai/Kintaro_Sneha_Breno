@@ -298,3 +298,4 @@ HouseGen.gh            ready-to-use definition
 - The Concrete Centre, *Economic Concrete Frame Elements to Eurocode 2*.
 - Department for Transport (2007) *Manual for Streets* (driveway and parking dimensions).
 - NOAA Global Monitoring Laboratory, *General Solar Position Calculations*.
+- Ladybug Tools (ladybug.tools): LB SunPath, LB Direct Sun Hours.
