@@ -295,4 +295,3 @@ HouseGen.gh            ready-to-use definition
 - Mayor of London (2010) *London Housing Design Guide*, interim edition.
 - Littlefield, D. (ed.) *Metric Handbook: Planning and Design Data*. RIBA / Routledge.
 - HM Government, *Approved Document M, volume 1: Dwellings* (M4(1), M4(2)).
-- The Concrete Centre, *Economic Concrete Frame Elements to Eurocode 2*.
