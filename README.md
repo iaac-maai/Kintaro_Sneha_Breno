@@ -1,4 +1,7 @@
-# HouseGen: seeded house and site layouts for Grasshopper
+# Kintaro_Sneha_Breno
+Computational Design Hackathon (IAAC MAAI)
+
+## HouseGen: seeded house and site layouts for Grasshopper
 
 HouseGen is a set of Grasshopper tools for Rhino 8 for early-stage design of single-storey houses.
 
