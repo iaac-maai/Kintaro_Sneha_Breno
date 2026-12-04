@@ -291,4 +291,3 @@ HouseGen.gh            ready-to-use definition
 
 ## References
 
-- DCLG (2015) *Technical housing standards – nationally described space standard*.
