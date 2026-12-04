@@ -296,5 +296,3 @@ HouseGen.gh            ready-to-use definition
 - Littlefield, D. (ed.) *Metric Handbook: Planning and Design Data*. RIBA / Routledge.
 - HM Government, *Approved Document M, volume 1: Dwellings* (M4(1), M4(2)).
 - The Concrete Centre, *Economic Concrete Frame Elements to Eurocode 2*.
-- Department for Transport (2007) *Manual for Streets* (driveway and parking dimensions).
-s
