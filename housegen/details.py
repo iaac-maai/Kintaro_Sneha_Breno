@@ -17,6 +17,9 @@ SQ = 0.70710678
 
 
 # ------------------------------------------------------------------ small helpers
+GARDEN_ROOMS = ["living", "lkd", "dining", "kitchen"]
+
+
 def _len(p, q):
     return math.hypot(q[0] - p[0], q[1] - p[1])
 
@@ -101,8 +104,8 @@ NO_PASS = {"bathroom", "ensuite", "wc", "storage", "utility",
 
 
 # ------------------------------------------------------------------ openings
-def plan_openings(rooms, painted, center, P, rng, entry_pt=None):
-    """Doors, front door, wide openings, open (wall-less) joints and windows."""
+def plan_openings(rooms, painted, center, P, rng, entry_pt=None, garden_pt=None):
+    """Doors, front door, garden door, wide openings, open (wall-less) joints and windows."""
     n = len(rooms)
     margin = 0.15 + P.int_wall
     shared = {}
@@ -174,14 +177,14 @@ def plan_openings(rooms, painted, center, P, rng, entry_pt=None):
 
     # front door: entrance hall first, nearest the entry point when one is given
     start = None
-    for kind in ["entrance", "corridor", "living", "lkd", "dining", "kitchen"]:
+    for group in (["entrance"], ["corridor", "living", "lkd", "dining", "kitchen"]):
         best = None
         for i, r in enumerate(rooms):
-            if r.kind != kind:
+            if r.kind not in group:
                 continue
             for seg in ext[i]:
                 L = _len(*seg)
-                if L < S.DOOR_W + 2 * 0.2:
+                if L < S.DOOR_W + 0.1:
                     continue
                 if entry_pt is not None:
                     key = dist_point_seg(entry_pt, seg[0], seg[1])[0] - 0.01 * L
@@ -192,11 +195,12 @@ def plan_openings(rooms, painted, center, P, rng, entry_pt=None):
         if best is not None:
             _, i, seg = best
             d = (_place_free(seg, S.FRONT_DOOR_W, 0.25, entry_pt) or
-                 _place_free(seg, S.DOOR_W, 0.2, entry_pt))
+                 _place_free(seg, S.DOOR_W, 0.2, entry_pt) or
+                 _place_free(seg, S.DOOR_W, 0.05, entry_pt))
             if d is not None:
                 doors.append(dict(where="ext", seg=d, kind="front", into=i, frm=None))
                 start = i
-                if kind != "entrance":
+                if group != ["entrance"]:
                     notes.append(("WARN", "The entrance hall has no outside wall long enough "
                                           "for a front door; the front door opens into the %s."
                                   % rooms[i].name))
@@ -237,8 +241,36 @@ def plan_openings(rooms, painted, center, P, rng, entry_pt=None):
     seen = reach()
     unreachable = [rooms[i] for i in range(n) if i not in seen]
 
-    # windows, never on the wall stretch of the front door
-    front = [d["seg"] for d in doors if d["kind"] == "front"]
+    # garden door: a glazed door from the day room nearest the garden (patio / pool)
+    front_segs = [d["seg"] for d in doors if d["kind"] == "front"]
+    best = None
+    for i, r in enumerate(rooms):
+        if r.kind not in GARDEN_ROOMS:
+            continue
+        for seg in ext[i]:
+            L = _len(*seg)
+            if L < S.DOOR_W + 0.1:
+                continue
+            if any(dist_point_seg((0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])), seg[0], seg[1])[0]
+                   < 1e-4 for a, b in front_segs):
+                continue
+            m = (0.5 * (seg[0][0] + seg[1][0]), 0.5 * (seg[0][1] + seg[1][1]))
+            if garden_pt is not None:
+                key = dist_point_seg(garden_pt, seg[0], seg[1])[0]
+            else:
+                key = -L
+            key += 1.5 * GARDEN_ROOMS.index(r.kind)        # living first
+            if best is None or key < best[0]:
+                best = (key, i, seg)
+    if best is not None:
+        _, i, seg = best
+        w = S.GARDEN_DOOR_W if _len(*seg) >= S.GARDEN_DOOR_W + 0.5 else S.DOOR_W
+        d = _place_free(seg, w, 0.25, garden_pt) or _place_free(seg, S.DOOR_W, 0.05, garden_pt)
+        if d is not None:
+            doors.append(dict(where="ext", seg=d, kind="garden", into=i, frm=None))
+
+    # windows, never on the wall stretch of an outside door
+    front = [d["seg"] for d in doors if d["where"] == "ext"]
 
     def free(seg):
         for a, b in front:
@@ -310,7 +342,7 @@ def measure(loop):
 # ------------------------------------------------------------------ door symbols
 def door_symbol(door, rooms_loops, center):
     """Plan symbol: open leaf line + 3-point swing arc."""
-    if door["kind"] == "opening":
+    if door["kind"] in ("opening", "garden"):           # garden door slides: no swing
         return None
     if door["where"] == "int":
         o, c, a, b = door["seg"]
@@ -392,7 +424,7 @@ def build_walls(rooms, painted, center, openings, P):
     for d in openings["doors"]:
         if d["where"] == "ext":
             per_edge.setdefault(_edge_of(d["seg"], center), []).append(
-                (d["seg"], 0.0, head, "door"))
+                (d["seg"], 0.0, head, "window" if d["kind"] == "garden" else "door"))
     for w in openings["windows"]:
         per_edge.setdefault(_edge_of(w["seg"], center), []).append(
             (w["seg"], w["sill"], head, "window"))

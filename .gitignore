@@ -228,3 +228,6 @@ __marimo__/
 *.ghx.bak
 *.3dmbak
 *.rhl
+
+# render output (copy the images you want into docs/img)
+renders/

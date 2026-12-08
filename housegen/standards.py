@@ -37,6 +37,7 @@ INT_WALL = 0.10             # internal stud partition
 DOOR_W = 0.90               # internal door leaf (ADM M4(2): 775 mm clear opening)
 DOOR_W_SMALL = 0.80         # WC, en-suite, store
 FRONT_DOOR_W = 1.00         # entrance door
+GARDEN_DOOR_W = 1.80        # glazed sliding door to the garden / patio
 OPENING_W = 1.40            # wide opening between day rooms (no leaf)
 
 # ----------------------------------------------------------------------- rooms

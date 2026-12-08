@@ -143,6 +143,81 @@ class TestSite(unittest.TestCase):
         self.assertAlmostEqual(alt, 90 - 41.39 + 23.44, delta=1.0)
         self.assertAlmostEqual(az, 180, delta=5)
 
+    def test_custom_house_outline(self):
+        blob = [(15 + 6 * math.cos(a / 40.0 * 2 * math.pi) * (1 + 0.25 * math.sin(3 * a / 40.0
+                 * 2 * math.pi)), 20 + 7 * math.sin(a / 40.0 * 2 * math.pi)) for a in range(40)]
+        st = plan_site(self.PLOT, (12, 0), house=blob, pool=False)
+        self.assertTrue(st.ok, "\n".join(st.report))
+        self.assertEqual(st.shape, "custom")
+        self.assertAlmostEqual(parea(st.footprint), parea(blob), places=3)
+        self.assertFalse(st.pool)
+        out = plan_site(self.PLOT, (12, 0), house=[(25, 30), (40, 30), (40, 45), (25, 45)])
+        self.assertFalse(out.ok)
+        # a curve cut into short pieces still gets windows and a front door
+        h = generate(st.footprint, seed=0, bedrooms=2, entry_pt=st.door,
+                     garden_pt=st.garden_pt)
+        self.assertTrue(h.glazing)
+        self.assertFalse(any("front door" in m for _, m in h.issues if "No outside" in m))
+
+
+    def test_paths_reach_the_real_doors(self):
+        from housegen.site import connect
+        from housegen.polygon import nearest_on_polygon
+        for seed in (0, 3):
+            st = plan_site(self.PLOT, (12, 0), seed=seed)
+            h = generate(st.footprint, seed=seed, bedrooms=3, entry_pt=st.door,
+                         garden_pt=st.garden_pt)
+            self.assertIn("front", h.doors_out)
+            self.assertIn("garden", h.doors_out)
+            paths, notes = connect(st, h)
+            self.assertTrue(paths)
+            for kind in ("front", "garden"):
+                p = h.doors_out[kind][0]
+                d = min(min(nearest_on_polygon(p, q)[0], 0 if inside([p], q) else 9)
+                        for q in paths + [st.patio])
+                self.assertLess(d, 0.4, kind)
+            for q in paths:        # no path through the house
+                c = (sum(x for x, _ in q) / 4.0, sum(y for _, y in q) / 4.0)
+                self.assertFalse(inside([c], st.footprint))
+
+
+class TestRoofAndInterior(unittest.TestCase):
+    L = [(0, 0), (16, 0), (16, 8), (8, 8), (8, 15), (0, 15)]
+
+    def test_roof_styles(self):
+        from housegen.roof import make_roof, max_rectangles
+        self.assertEqual(sorted(max_rectangles(self.L)), [(0, 0, 8, 15), (0, 0, 16, 8)])
+        for style in ("flat", "mono", "gable", "hip"):
+            h = generate(self.L, seed=1, bedrooms=3, roof=style)
+            self.assertEqual(h.roof_style, style)
+            self.assertTrue(h.roof_parts)
+            top = max(p[2] for sol in h.roof_parts for f in sol for p in f)
+            if style != "flat":
+                self.assertGreater(top, h.height + 1.0)
+        blob = [(6 * math.cos(a / 30.0 * 2 * math.pi), 4 * math.sin(a / 30.0 * 2 * math.pi)
+                 * (1.2 + math.cos(a / 30.0 * 2 * math.pi))) for a in range(30)]
+        r = make_roof(blob, "hip", 2.5)
+        self.assertEqual(r["style"], "hip")
+        for sol in r["roof"] + r["gables"]:
+            for f in sol:
+                self.assertGreaterEqual(len(f), 3)
+
+    def test_furniture_clear_of_doors(self):
+        h = generate(self.L, seed=1, bedrooms=3, ensuite=True)
+        self.assertGreater(len(h.furniture), 40)
+        self.assertEqual(len(h.cameras), len([r for r in h.rooms
+                                              if r.kind not in ("corridor", "flex")]))
+        beds = [f for f in h.furniture if f[3] == "mattress"]
+        self.assertGreaterEqual(len(beds), 3)
+        # every piece lies inside its room
+        from housegen.polygon import point_in
+        rooms = {r.name: r.net for r in h.rooms}
+        for poly, z0, z1, m, room in h.furniture:
+            cx = sum(p[0] for p in poly) / 4.0
+            cy = sum(p[1] for p in poly) / 4.0
+            self.assertTrue(point_in(cx, cy, rooms[room]), (room, m))
+        self.assertFalse(generate(self.L, seed=1, furniture=False).furniture)
+
 
 if __name__ == "__main__":
     unittest.main()

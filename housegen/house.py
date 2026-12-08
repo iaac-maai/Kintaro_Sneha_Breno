@@ -4,12 +4,15 @@ import random
 
 from . import standards as S
 from .geometry import GeometryError, clean_polygon, signed_area, decompose
-from .polygon import (rotate, frame_candidates, is_orthogonal, snap_orthogonal, offset,
+from .polygon import (simplify_curve, rotate, frame_candidates, is_orthogonal,
+                      snap_orthogonal, offset,
                       ortho_approx, is_simple, area as parea, centroid, point_in)
 from .program import build_program
 from .layout import Params, layout
 from .paint import paint
 from .details import plan_openings, build_walls, net_loop, measure, door_symbol
+from .roof import make_roof
+from .interior import furnish
 from .structure import plan_structure, prisms as structure_prisms, SLAB
 
 
@@ -34,6 +37,14 @@ class House(object):
         self.roof = None            # prism
         self.floor = None
         self.facades = []           # outside wall faces as (p, q) segments
+        self.roof_parts = []        # roof covering solids, each a list of 3D planar faces
+        self.gables = []            # wall-coloured infill under pitched roofs / parapets
+        self.roof_style = "flat"
+        self.entry_pt = self.garden_pt = None
+        self.furniture = []         # (polygon, z0, z1, material, room name)
+        self.cameras = []           # (room name, (x, y, z) eye, (x, y, z) target)
+        self.doors_out = {}         # "front" / "garden" -> (point just outside, width, room)
+        self.paths = []             # path polygons when connected to a site
         self.height = S.CEILING_MIN
         self.issues = []
         self.report = []
@@ -77,6 +88,14 @@ def _evaluate(rooms, openings, missing, garden, entry, scale):
         if ent:
             c = centroid(ent[0].loop_local)
             soft += 3.0 * math.hypot(c[0] - entry[0], c[1] - entry[1]) / scale
+        # the front door itself should be where the path arrives
+        for d in openings["doors"]:
+            if d["kind"] == "front":
+                (a, b) = d["seg"]
+                soft += 6.0 * math.hypot((a[0] + b[0]) / 2 - entry[0],
+                                         (a[1] + b[1]) / 2 - entry[1]) / scale
+    if garden is not None and not any(d["kind"] == "garden" for d in openings["doors"]):
+        soft += 2.0
     return hard, soft
 
 
@@ -146,7 +165,8 @@ def _finish_status(house):
 def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=False, wc=0,
              living=1, kitchen=1, dining=1, open_plan=False, utility=False, storage=True,
              sizes=None, height=None, corridor=None, ext_wall=None, int_wall=None,
-             corridor_on=False, entry_pt=None, garden_pt=None, max_span=6.0, tries=40):
+             corridor_on=False, entry_pt=None, garden_pt=None, max_span=6.0, tries=40,
+             roof="flat", roof_pitch=None, overhang=None, roof_flip=False, furniture=True):
     """Make a house.
 
     boundary     (x, y[, z]) corners of a closed polyline: the outside face of the external
@@ -154,6 +174,9 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
     corridor_on  True: full-length corridors. False (default): compact hall hubs.
     entry_pt     optional (x, y): where the path arrives; the front door goes nearest to it.
     garden_pt    optional (x, y): the garden side; living spaces are placed towards it.
+    roof         flat, mono, gable or hip (roof_pitch in degrees, overhang in m, roof_flip
+                 turns the ridge / slope direction by 90 degrees)
+    furniture    add simple furniture and one camera per room (for renders)
     """
     house = House()
     seed = int(seed or 0)
@@ -184,6 +207,8 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
         if boundary is None or len(boundary) < 3:
             raise GeometryError("No boundary curve. Connect a closed curve to 'boundary'.")
         outline = clean_polygon(boundary)
+        if len(outline) > 8 and not is_orthogonal(outline, 1e-3):
+            outline = simplify_curve(outline, 0.12)
         if not is_simple(outline):
             raise GeometryError("The boundary curve crosses itself.")
         house.outline = outline
@@ -270,7 +295,7 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
         for k, r in enumerate(rooms):
             r.loop_local = painted.loops[k][0]
         openings = plan_openings(rooms, painted, center, P, rng,
-                                 _local(entry_pt, ang, pivot))
+                                 _local(entry_pt, ang, pivot), _local(garden_pt, ang, pivot))
         for k, r in enumerate(rooms):
             r.net_local = net_loop(r.loop_local, center, P, openings["open_segs"])
             r.area, r.width, r.length = measure(r.net_local)
@@ -317,7 +342,17 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
     house.rooms = rooms
     house.walls = [(W(p), z0, z1, k) for p, z0, z1, k in walls]
     house.glazing = [(W(p), z0, z1, k) for p, z0, z1, k in glazing]
+    house.doors_out = {}
     for d in openings["doors"]:
+        if d["where"] == "ext":
+            a, b = d["seg"]
+            L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1e-9
+            m = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+            nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+            if point_in(m[0] + nx * 0.4, m[1] + ny * 0.4, center):
+                nx, ny = -nx, -ny
+            out = (m[0] + nx * (P.ext_wall / 2.0 + 0.05), m[1] + ny * (P.ext_wall / 2.0 + 0.05))
+            house.doors_out[d["kind"]] = (tuple(Wp(out)), L, rooms[d["into"]].name)
         s = door_symbol(d, [r.loop_local for r in rooms], center)
         if s:
             house.symbols.append(dict(line=W(list(s["line"])), arc=W(list(s["arc"]))))
@@ -326,6 +361,32 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
     house.grid = [W(list(g)) for g in st["grid"]]
     house.grid_labels = [(Wp(p), s) for p, s in st["labels"]]
     house.roof = (list(house.outline), P.height, P.height + SLAB, "roof")
+    # ---- roof covering (plan frame -> world)
+    loc_o = rotate(house.outline, -ang, pivot)
+    if ortho_frame is not None:
+        loc_o = snap_orthogonal(loc_o)
+    hp = _local(garden_pt, ang, pivot) if garden_pt else None
+    rf = make_roof(loc_o, roof, P.height + SLAB, roof_pitch, overhang, roof_flip, hp)
+
+    def W3(faces):
+        return [[(q[0], q[1], z) for q, (_, _, z) in zip(W([(x, y) for x, y, _ in f]), f)]
+                for f in faces]
+    house.roof_parts = [W3(sol) for sol in rf["roof"]]
+    house.gables = [W3(sol) for sol in rf["gables"]]
+    house.roof_style = rf["style"]
+    house.entry_pt, house.garden_pt = entry_pt, garden_pt
+    house.issues += [n for n in rf["notes"] if n[0] == "WARN"]
+    roof_note = [m for k, m in rf["notes"] if k == "INFO"]
+    # ---- furniture and cameras
+    house.furniture, house.cameras = [], []
+    if furniture:
+        persons = sum(2 if r.kind in ("bedroom_master", "bedroom_double") else
+                      1 if r.kind == "bedroom_single" else 0 for r in rooms) or 2
+        items, cams = furnish(rooms, openings, P, persons)
+        house.furniture = [(W(p), z0, z1, m, rooms[k].name) for p, z0, z1, m, k in items]
+        for k, (pos, tgt) in cams:
+            house.cameras.append((rooms[k].name, tuple(Wp(pos[:2])) + (pos[2],),
+                                  tuple(Wp(tgt[:2])) + (tgt[2],)))
     house.floor = (list(house.outline), -0.2, 0.0, "floor")
     n = len(house.outline)
     house.facades = [(house.outline[i], house.outline[(i + 1) % n]) for i in range(n)]
@@ -371,6 +432,12 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
                              % max(1, int(tries))))
     _finish_status(house)
     house.report = _report(house, program, P, gia, required, rows, st["report"])
+    house.report += [""] + roof_note
+    if house.furniture:
+        house.report.append("Furniture: %d pieces in %d rooms (indicative, for renders); "
+                            "%d room cameras." % (len(house.furniture),
+                                                  len(set(f[4] for f in house.furniture)),
+                                                  len(house.cameras)))
     return house
 
 

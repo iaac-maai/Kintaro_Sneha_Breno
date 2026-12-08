@@ -362,3 +362,30 @@ def ortho_approx(pts, cell, phase=(0.0, 0.0), fill=0.5):
     best = max(loops, key=area)
     best = simplify(make_ccw(best))
     return best if len(best) >= 4 else None
+
+
+def simplify_curve(pts, tol=0.12):
+    """Douglas-Peucker on a closed polygon: drop vertices that lie within tol of the chord.
+    A curve divided into short pieces becomes fewer, longer straight walls (long enough for
+    windows and doors) while staying within tol of the drawn shape."""
+    n = len(pts)
+    if n <= 8:
+        return list(pts)
+    # split the ring at the two vertices furthest apart
+    i0 = 0
+    i1 = max(range(n), key=lambda k: (pts[k][0] - pts[0][0]) ** 2 + (pts[k][1] - pts[0][1]) ** 2)
+    i0 = max(range(n), key=lambda k: (pts[k][0] - pts[i1][0]) ** 2 + (pts[k][1] - pts[i1][1]) ** 2)
+
+    def dp(chain):
+        if len(chain) <= 2:
+            return chain
+        a, b = chain[0], chain[-1]
+        d, k = max((dist_point_seg(p, a, b)[0], j) for j, p in enumerate(chain[1:-1], 1))
+        if d <= tol:
+            return [a, b]
+        return dp(chain[:k + 1])[:-1] + dp(chain[k:])
+
+    ring = pts[i0:] + pts[:i0]
+    j = (i1 - i0) % n
+    out = dp(ring[:j + 1])[:-1] + dp(ring[j:] + [ring[0]])[:-1]
+    return out if len(out) >= 3 else list(pts)

@@ -25,7 +25,7 @@ import random
 
 from .geometry import GeometryError
 from .polygon import (area, centroid, bbox, rotate, make_ccw, point_in, offset,
-                      nearest_on_polygon, segment_hits_polygon, _seg_intersect, is_simple,
+                      nearest_on_polygon, segment_hits_polygon, simplify_curve, _seg_intersect, is_simple,
                       dist_point_seg)
 from .sun import sun_vectors, sun_hours, BARCELONA
 from . import standards as S
@@ -55,6 +55,7 @@ class Site(object):
         self.ok = True
         self.shape = None
         self.angle = 0.0
+        self.location = BARCELONA
 
 
 # ---------------------------------------------------------------- polygon helpers
@@ -160,7 +161,9 @@ def footprint_variant(kind, A, rng):
 def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
               front=5.0, side=2.0, rear=6.0, cars=2, pool=True, pool_size=(8.0, 4.0),
               patio_depth=3.5, tree_spacing=6.0, location=BARCELONA, north=0.0,
-              candidates=40):
+              candidates=40, house=None):
+    """house: optional outline [(x, y), ...] drawn by the designer. When given it is used
+    as the footprint exactly where it is drawn (no search); house_area and shape are ignored."""
     site = Site()
     rng = random.Random(int(seed or 0))
     try:
@@ -174,6 +177,7 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
     except GeometryError as e:
         return _fail(site, str(e))
     site.boundary = B
+    site.location = location
     # ---- local frame on the entry edge
     d, ei, t, e = nearest_on_polygon((entry[0], entry[1]), B)
     a, b = B[ei], B[(ei + 1) % len(B)]
@@ -211,8 +215,18 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
         return _fail(site, "The site is too small or narrow for the setbacks (front %.1f m, "
                            "side %.1f m, rear %.1f m)." % (front, side, rear))
     site.buildable = toW(buildable)
-    A = float(house_area or 140.0)
-    if area(buildable) < A:
+    custom = None
+    if house is not None and len(house) >= 3:
+        custom = make_ccw(toL([(p[0], p[1]) for p in house]))
+        if not is_simple(custom):
+            return _fail(site, "The house outline crosses itself.")
+        if not inside(custom, P):
+            return _fail(site, "The house outline is not inside the site boundary.")
+        if not inside(custom, buildable):
+            site.issues.append(("WARN", "The house outline crosses the setbacks (front %.1f m, "
+                                        "side %.1f m, rear %.1f m)." % (front, side, rear)))
+    A = area(custom) if custom else float(house_area or 140.0)
+    if custom is None and area(buildable) < A:
         return _fail(site, (
             "Site too small: %.0f m2 can be built on after the setbacks, but the house needs "
             "%.0f m2. Reduce house_area or the setbacks, or enlarge the site.")
@@ -233,9 +247,9 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
 
     # ---- footprint: seeded shape variants, positions inside the buildable area
     kinds = ["rect", "L", "U", "T"] if shape in (None, "", "auto") else [shape]
-    best = None
+    best = (0.0, custom, "custom") if custom else None
     bx0, by0, bx1, by1 = bbox(buildable)
-    for trial in range(candidates):
+    for trial in range(0 if custom else candidates):
         kind = rng.choice(kinds)
         fp, arm = footprint_variant(kind, A, rng)
         if arm < 4.8 and kind != "rect":
@@ -319,16 +333,18 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
 
     # ---- patio on the sunniest facade
     best = None
-    nF = len(F)
+    Fs = make_ccw(simplify_curve(F, 0.12)) if len(F) > 8 else F     # long walls of a curve
+    gap = 0.15 if Fs is not F else 0.0
+    nF = len(Fs)
     for i in range(nF):
-        p, q = F[i], F[(i + 1) % nF]
+        p, q = Fs[i], Fs[(i + 1) % nF]
         L = math.hypot(q[0] - p[0], q[1] - p[1])
         if L < 3.0:
             continue
         ux, uy = (q[0] - p[0]) / L, (q[1] - p[1]) / L
         ox, oy = uy, -ux                        # outward for CCW
         pl = min(L - 0.4, 7.0)
-        m = ((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0)
+        m = ((p[0] + q[0]) / 2.0 + ox * gap, (p[1] + q[1]) / 2.0 + oy * gap)
         a2 = (m[0] - ux * pl / 2.0, m[1] - uy * pl / 2.0)
         b2 = (m[0] + ux * pl / 2.0, m[1] + uy * pl / 2.0)
         pt = make_ccw([a2, b2, (b2[0] + ox * patio_depth, b2[1] + oy * patio_depth),
@@ -338,7 +354,7 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
             continue
         c = centroid(pt)
         hrs = sun_hours((c[0] + ox * 0.5, c[1] + oy * 0.5), suns, houseP)
-        if i == fi:
+        if dist_point_seg(door, p, q)[0] < 1.0:
             hrs -= 3.0                          # not on the front-door facade
         if best is None or hrs > best[0]:
             best = (hrs, pt, (c[0], c[1]))
@@ -427,8 +443,101 @@ def plan_site(boundary, entry, seed=0, house_area=140.0, shape="auto",
         garden_local = (cx, cy + 10.0)
     site.garden_pt = toW([garden_local])[0]
     site.local_to_world = toW
+    site.to_local = toL
+    site.pad_local = pad
+    site.path_local = path_polys
     _finish(site, B, F, A, front, side, rear, cars, path_line_pad)
     return site
+
+
+def connect(site, house):
+    """Paths from the parking (or the street) to the house's real front door, and from its
+    garden door to the patio and on to the pool. Returns world polygons and report lines."""
+    if site is None or not site.ok or not getattr(site, "to_local", None):
+        return [], []
+    toL, toW = site.to_local, site.local_to_world
+    F = toL(site.footprint)
+    E = (0.0, 0.0)
+    pad = site.pad_local
+    used = [toL(u) for u in [site.patio, site.pool] + site.parking if u]
+    if site.driveway:
+        used.append(toL(site.driveway))
+    polys, notes = [], []
+
+    def run(line):
+        out = []
+        for a2, b2 in zip(line[:-1], line[1:]):
+            if math.hypot(b2[0] - a2[0], b2[1] - a2[1]) > 0.2:
+                out.append(_strip(a2, b2, 1.2))
+        return out
+
+    def clear(line):
+        for a2, b2 in zip(line[:-1], line[1:]):
+            if segment_hits_polygon(a2, b2, F):
+                return False
+            mid = ((a2[0] + b2[0]) / 2.0, (a2[1] + b2[1]) / 2.0)
+            if site.pool and point_in(mid[0], mid[1], toL(site.pool)):
+                return False
+        return True
+
+    def route(a2, b2):
+        """Straight, else an L either way round, else around the house corner nearest b."""
+        for line in ([a2, b2], [a2, (b2[0], a2[1]), b2], [a2, (a2[0], b2[1]), b2]):
+            if clear(line):
+                return line
+        # walk around the house, 0.9 m out, the shorter way round
+        g = make_ccw(grow(F, 0.9))
+        n = len(g)
+
+        def seen(p):
+            ok = [i for i in range(n) if not segment_hits_polygon(p, g[i], F)]
+            return min(ok, key=lambda i: math.hypot(g[i][0] - p[0], g[i][1] - p[1])) \
+                if ok else min(range(n), key=lambda i: math.hypot(g[i][0] - p[0],
+                                                                    g[i][1] - p[1]))
+        ia, ib = seen(a2), seen(b2)
+        fwd = [g[(ia + k) % n] for k in range((ib - ia) % n + 1)]
+        bwd = [g[(ia - k) % n] for k in range((ia - ib) % n + 1)]
+
+        def length(line):
+            return sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(line[:-1], line[1:]))
+        return min(([a2] + fwd + [b2], [a2] + bwd + [b2]), key=length)
+
+    fd = house.doors_out.get("front")
+    if fd:
+        door = toL([fd[0]])[0]
+        if pad is not None:
+            px0, py0, px1, py1 = bbox(pad)
+            start = (min(max(door[0], px0 + 0.6), px1 - 0.6), py1)
+        else:
+            start = E
+        polys += run(route(start, door))
+        notes.append("Path: parking -> front door (%s)." % fd[2])
+    gd = house.doors_out.get("garden")
+    if gd:
+        door = toL([gd[0]])[0]
+        target = None
+        if site.patio:
+            P_ = toL(site.patio)
+            if poly_dist(door, P_) > 0.3:
+                target = nearest_on_polygon(door, P_)[3]
+            else:
+                target = door
+            if site.pool:
+                Q = toL(site.pool)
+                c = centroid(Q)
+                pp = nearest_on_polygon(c, P_)[3]
+                qq = nearest_on_polygon(pp, Q)[3]
+                if math.hypot(qq[0] - pp[0], qq[1] - pp[1]) > 0.3:
+                    polys += run(route(pp, qq))
+            notes.append("Garden door (%s) -> patio%s." % (gd[2], " -> pool" if site.pool
+                                                            else ""))
+        elif site.pool:
+            Q = toL(site.pool)
+            target = nearest_on_polygon(door, Q)[3]
+            notes.append("Garden door (%s) -> pool." % gd[2])
+        if target is not None and math.hypot(target[0] - door[0], target[1] - door[1]) > 0.3:
+            polys += run(route(door, target))
+    return [toW(p) for p in polys], notes
 
 
 def _fail(site, msg):

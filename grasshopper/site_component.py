@@ -9,12 +9,14 @@ INPUTS (* optional)
     code_folder  str     * folder that contains "housegen"
     site         Curve     closed curve: the plot boundary
     entry        Point3d   access point from the street, on (or near) the boundary
+    house        Curve   * your own house outline (closed curve). When connected it is used
+                           as drawn and house_area / shape are ignored
     seed         int     * variation number
     house_area   float   * footprint area in m2 including walls (default 140)
     shape        str     * auto, rect, L, U or T (default auto)
     front, side, rear float * setbacks in m (default 5 / 2 / 6; check the local plan)
     cars         int     * parking bays 2.4 x 4.8 m (default 2)
-    pool         bool    * add a pool (default True)
+    add_pool     bool    * add a pool (default True)
     pool_size    str     * "8 x 4" (m)
     latitude, longitude, time_zone  float * (default Barcelona 41.39, 2.17, +1)
     north        float   * degrees counter-clockwise from +Y to north (as Ladybug)
@@ -22,10 +24,12 @@ INPUTS (* optional)
 OUTPUTS
     footprint  -> HouseGen boundary         door -> HouseGen entry_pt
     garden_pt  -> HouseGen garden_pt        buildable  area inside the setbacks
-    driveway, parking, path, patio, pool, green   surfaces
+    driveway, parking, path, patio, pool, green   surfaces (path = first guess; HouseGen
+               'paths' re-routes it to the real front door and adds the garden paths)
     trees      trunk + canopy breps (also Ladybug context)
     ground     surfaces to analyse for direct sun hours (patio, pool, green)
     report, ok
+    model      the site data -> HouseRender
 """
 import importlib
 import os
@@ -49,8 +53,11 @@ def _locate(folder):
     return None
 
 
+_IN = dict(globals())        # inputs, read before any output variable is assigned
+
+
 def _input(name, default=None):
-    v = globals().get(name, None)
+    v = _IN.get(name, None)
     return default if v is None else v
 
 
@@ -59,7 +66,7 @@ ERR = gh.Kernel.GH_RuntimeMessageLevel.Error
 WARN = gh.Kernel.GH_RuntimeMessageLevel.Warning
 
 footprint = door = garden_pt = buildable = driveway = parking = path = patio = None
-pool = green = trees = ground = None
+pool = green = trees = ground = model = None
 report, ok = [], False
 root = _locate(_input("code_folder"))
 
@@ -79,6 +86,11 @@ else:
     E = point_xy(_input("entry"), U)
     if problem is None and E is None:
         problem = "Connect a point on the site boundary to 'entry'."
+    H = None
+    if _input("house") is not None and problem is None:
+        H, hp = curve_points(_input("house"), Units())
+        if hp:
+            problem = "house outline: " + hp
 
     def num(name, default, cast=float):
         v = _input(name)
@@ -96,10 +108,11 @@ else:
         pts if problem is None else None, E, seed=num("seed", 0, int),
         house_area=num("house_area", 140.0), shape=str(_input("shape", "auto")),
         front=num("front", 5.0), side=num("side", 2.0), rear=num("rear", 6.0),
-        cars=num("cars", 2, int), pool=bool(_input("pool", True)), pool_size=psize,
+        cars=num("cars", 2, int), pool=bool(_input("add_pool", True)), pool_size=psize,
         location=(num("latitude", 41.39), num("longitude", 2.17), num("time_zone", 1.0)),
-        north=num("north", 0.0))
+        north=num("north", 0.0), house=H)
     report = list(st.report)
+    model = st
     if problem:
         report.insert(1, "ERROR: " + problem)
 
@@ -114,8 +127,7 @@ else:
     path = [U.srf(p, 0.02) for p in st.path]
     patio = U.srf(st.patio, 0.05) if st.patio else None
     pool = U.prism(st.pool, -1.5, 0.0) if st.pool else None
-    holes = [h for h in [st.footprint, st.driveway, st.patio, st.pool] + st.parking + st.path
-             if h]
+    holes = [h for h in [st.footprint, st.driveway, st.patio, st.pool] + st.parking if h]
     green = U.srf(st.boundary, 0.0, holes) if st.boundary and st.ok else None
     trees = []
     for c, r, h in st.trees:

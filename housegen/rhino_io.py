@@ -62,6 +62,24 @@ class Units(object):
              self.P(a[0], a[1], z1)]
         return rg.Brep.CreateFromCornerPoints(p[0], p[1], p[2], p[3], self.tol)
 
+    def solid(self, faces):
+        """Closed volume from planar 3D faces [(x, y, z), ...] (metres)."""
+        parts = []
+        for f in faces:
+            pl = rg.Polyline([self.P(*q) for q in f] + [self.P(*f[0])])
+            b = rg.Brep.CreatePlanarBreps(pl.ToPolylineCurve(), self.tol)
+            if b:
+                parts += list(b)
+        if not parts:
+            return None
+        j = rg.Brep.JoinBreps(parts, self.tol * 10)
+        if not j:
+            return None
+        b = j[0] if len(j) == 1 else max(j, key=lambda x: x.Faces.Count)
+        if b.IsSolid and b.SolidOrientation == rg.BrepSolidOrientation.Inward:
+            b.Flip()
+        return b
+
     def tree(self, c, r, h):
         """Trunk + canopy sphere."""
         trunk = rg.Cylinder(rg.Circle(rg.Plane(self.P(c[0], c[1]), rg.Vector3d.ZAxis),

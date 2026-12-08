@@ -24,10 +24,21 @@ INPUTS
     entry_pt     Point3d   * front door goes on the wall nearest this point (Site -> door)
     garden_pt    Point3d   * living spaces face this point (Site -> garden_pt)
     max_span     float     * longest beam span before an extra column (default 6.0 m)
+    roof_type    str       * flat (default), mono, gable or hip
+    roof_pitch   float     * degrees (default flat 0, mono 10, gable 35, hip 30)
+    overhang     float     * eaves overhang in m (default 0.4 pitched, 0 flat)
+    roof_flip    bool      * turn the ridge / mono slope by 90 degrees
+    add_furniture bool     * add furniture and room cameras (default True)
+    site         object    * HouseSite 'model': paths are routed to the real front door and
+                             from the garden door to the patio and pool
 
 OUTPUTS
     rooms, room_srfs, colours, names, areas, label_pts, labels   coloured plan
-    walls, glazing, doors, floor, roof                            3D model
+    walls, glazing, doors, floor, ceiling                         3D model
+    roof, gables   roof covering and the wall-coloured infill under it (gable ends)
+    furniture      furniture boxes
+    paths          paths to the front door and from the garden door (needs 'site')
+    model          the house data -> HouseRender
     columns, beams, grid, grid_pts, grid_text                     preliminary structure
     facades      outside wall surfaces (for Ladybug facade sun hours)
     report       the full check report -> connect a Panel
@@ -57,8 +68,11 @@ def _locate(folder):
     return None
 
 
+_IN = dict(globals())        # inputs, read before any output variable is assigned
+
+
 def _input(name, default=None):
-    v = globals().get(name, None)
+    v = _IN.get(name, None)
     return default if v is None else v
 
 
@@ -67,7 +81,8 @@ ERR = gh.Kernel.GH_RuntimeMessageLevel.Error
 WARN = gh.Kernel.GH_RuntimeMessageLevel.Warning
 
 rooms = room_srfs = colours = names = areas = label_pts = labels = None
-walls = glazing = doors = floor = roof = columns = beams = grid = grid_pts = grid_text = None
+walls = glazing = doors = floor = roof = gables = ceiling = furniture = model = paths = None
+columns = beams = grid = grid_pts = grid_text = None
 facades = None
 report, ok = [], False
 root = _locate(_input("code_folder"))
@@ -81,7 +96,7 @@ else:
         sys.path.insert(0, root)
     import housegen
     for m in ("standards", "geometry", "polygon", "program", "layout", "paint", "details",
-              "structure", "house", "rhino_io"):
+              "structure", "roof", "interior", "house", "sun", "site", "rhino_io"):
         importlib.reload(importlib.import_module("housegen." + m))
     importlib.reload(housegen)
     from housegen.rhino_io import Units, curve_points, point_xy
@@ -108,7 +123,16 @@ else:
         ext_wall=_input("ext_wall"), int_wall=_input("int_wall"),
         corridor_on=bool(_input("corridor_on", False)),
         entry_pt=point_xy(_input("entry_pt"), U), garden_pt=point_xy(_input("garden_pt"), U),
-        max_span=num("max_span", 6.0))
+        max_span=num("max_span", 6.0), roof=str(_input("roof_type", "flat")),
+        roof_pitch=_input("roof_pitch"), overhang=_input("overhang"),
+        roof_flip=bool(_input("roof_flip", False)), furniture=bool(_input("add_furniture", True)))
+    model = house
+    st = _input("site")
+    if st is not None and hasattr(st, "footprint") and house.rooms:
+        from housegen.site import connect
+        house.paths, notes = connect(st, house)
+        house.report += notes
+    paths = [U.srf(p, 0.02) for p in house.paths]
     report = list(house.report)
     if problem:
         report.insert(1, "ERROR: boundary - " + problem)
@@ -141,7 +165,11 @@ else:
     if house.floor:
         floor = U.prism(*house.floor[:3])
     if house.roof:
-        roof = U.prism(*house.roof[:3])
+        ceiling = U.prism(*house.roof[:3])
+    roof = [b for b in (U.solid(f) for f in house.roof_parts) if b is not None]
+    gables = [b for b in (U.solid(f) for f in house.gables) if b is not None]
+    furniture = [b for b in (U.prism(p, z0, z1) for p, z0, z1, m, _ in house.furniture)
+                 if b is not None]
     facades = [U.wall_srf(p, q, 0.0, house.height) for p, q in house.facades]
     facades = [f for f in facades if f is not None]
 
