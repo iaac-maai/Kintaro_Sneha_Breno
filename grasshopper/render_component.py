@@ -14,7 +14,7 @@ INPUTS (* optional)
     passes   * int   Raytraced samples per image (default 150)
     size     * str   image size, e.g. "1920 x 1080" (default)
     month, day, hour * sun time for Barcelona (default 21 June, 17:00)
-    lens     * float interior lens in mm (default 16, wide angle)
+    lens     * float interior lens in mm (default 20, wide angle)
     lights   * bool  a ceiling light in every room (default False; icons show in Rendered mode)
     folder   * str   where the renders folder goes (default: next to the .gh file)
 
@@ -40,16 +40,16 @@ LAYER = "HouseGen Render"
 
 # name: (colour RGB, reflect 0-1, gloss 0-1, transparency 0-1)
 MATS = {
-    "wall": ((242, 240, 234), 0.02, 0.1, 0.0), "int_wall": ((248, 247, 243), 0.0, 0.0, 0.0),
+    "wall": ((240, 236, 226), 0.02, 0.1, 0.0), "int_wall": ((236, 230, 218), 0.0, 0.0, 0.0),
     "ceiling": ((250, 250, 248), 0.0, 0.0, 0.0), "slab": ((180, 178, 172), 0.0, 0.0, 0.0),
     "roof_tile": ((168, 82, 52), 0.05, 0.2, 0.0), "roof_zinc": ((120, 126, 130), 0.25, 0.6, 0.0),
     "roof_flat": ((150, 150, 146), 0.02, 0.1, 0.0),
     "glass": ((205, 225, 235), 0.15, 1.0, 0.85), "frame": ((60, 60, 62), 0.1, 0.5, 0.0),
-    "floor_oak": ((190, 150, 105), 0.08, 0.5, 0.0), "floor_tile": ((222, 220, 214), 0.1, 0.7, 0.0),
+    "floor_oak": ((176, 128, 82), 0.12, 0.6, 0.0), "floor_tile": ((222, 220, 214), 0.1, 0.7, 0.0),
     "wood": ((150, 105, 70), 0.05, 0.4, 0.0), "fabric": ((120, 135, 150), 0.0, 0.0, 0.0),
     "fabric_dark": ((70, 72, 80), 0.0, 0.0, 0.0), "mattress": ((240, 238, 232), 0.0, 0.0, 0.0),
     "white": ((245, 245, 245), 0.05, 0.3, 0.0), "dark": ((40, 40, 42), 0.05, 0.3, 0.0),
-    "lamp": ((255, 240, 210), 0.0, 0.0, 0.0), "screen": ((15, 15, 18), 0.3, 0.9, 0.0),
+    "lamp": ((255, 236, 200), 0.0, 0.0, 0.0), "screen": ((15, 15, 18), 0.3, 0.9, 0.0),
     "ceramic": ((250, 250, 250), 0.25, 0.9, 0.0), "steel": ((190, 192, 195), 0.5, 0.8, 0.0),
     "glass_black": ((10, 10, 12), 0.35, 0.95, 0.0), "mirror": ((230, 235, 240), 0.95, 1.0, 0.0),
     "water": ((70, 160, 210), 0.2, 1.0, 0.5), "cabinet": ((236, 234, 228), 0.05, 0.4, 0.0),
@@ -127,6 +127,8 @@ def material(name):
     m.ReflectionColor = sd.Color.FromArgb(255, 255, 255)
     m.Shine = gloss * Rhino.DocObjects.Material.MaxShine
     m.Transparency = transp
+    if name == "lamp":                       # glows in Raytraced
+        m.EmissionColor = sd.Color.FromArgb(255, 226, 180)
     if transp > 0:
         m.IndexOfRefraction = 1.33 if name == "water" else 1.52
         m.TransparentColor = sd.Color.FromArgb(*rgb)
@@ -261,12 +263,12 @@ def camera_list(U):
     def around(pt, dist, turn, z, tz=1.5, lens=28):
         a = math.atan2(pt[1] - cy, pt[0] - cx) + math.radians(turn)
         return (U.P(cx + math.cos(a) * dist, cy + math.sin(a) * dist, z), U.P(cx, cy, tz), lens)
-    for nm, args in (("Exterior 1 - garden", (g, diag * 1.1, 30, 1.7)),
-                     ("Exterior 2 - street", (e, diag * 1.1, -30, 1.7)),
+    for nm, args in (("Exterior 1 - garden", (g, diag * 0.85, 30, 1.7, 2.6)),
+                     ("Exterior 2 - street", (e, diag * 0.85, -30, 1.7, 2.6)),
                      ("Exterior 3 - aerial", (g, diag * 1.4, 60, diag * 0.9, 0.0, 35))):
         eye, tgt, lens = around(*args)
         out.append((nm, eye, tgt, lens))
-    lens_in = float(_input("lens", 16.0))
+    lens_in = float(_input("lens", 20.0))
     for k, (room, a, b) in enumerate(H.cameras):
         out.append(("Interior %02d - %s" % (k + 1, room), U.P(*a), U.P(*b), lens_in))
     return out
@@ -282,6 +284,9 @@ def make_views(cl):
         view = doc.Views.ActiveView
     vp = view.ActiveViewport
     vp.PushViewProjection()
+    for k in range(doc.NamedViews.Count - 1, -1, -1):     # views of an earlier layout
+        if doc.NamedViews[k].Name.startswith(("Exterior ", "Interior ")):
+            doc.NamedViews.Delete(k)
     for nm, eye, tgt, lens in cl:
         i = doc.NamedViews.FindByName(nm)
         if i >= 0:

@@ -107,8 +107,20 @@ def shelf(w=1.0, h=2.0):
 
 def plant():
     return dict(w=0.5, d=0.5, front=0.0, tall=False, parts=[
-        _box(0.1, 0.1, 0.4, 0.4, 0.0, 0.35, "ceramic"), _box(0.02, 0.02, 0.48, 0.48, 0.35, 1.3,
-                                                              "plant")])
+        _box(0.12, 0.12, 0.38, 0.38, 0.0, 0.38, "ceramic"),
+        _box(0.22, 0.22, 0.28, 0.28, 0.38, 0.7, "trunk"),
+        _box(0.04, 0.10, 0.46, 0.40, 0.7, 1.0, "plant"),
+        _box(0.10, 0.04, 0.40, 0.46, 0.95, 1.25, "plant"),
+        _box(0.15, 0.15, 0.35, 0.35, 1.2, 1.45, "plant")])
+
+
+def pendant(R):
+    """Ceiling lamp over the middle of the room (glows in Raytraced)."""
+    cx, cy = (R[0] + R[2]) / 2.0, (R[1] + R[3]) / 2.0
+    return [([(cx - 0.01, cy - 0.01), (cx + 0.01, cy - 0.01), (cx + 0.01, cy + 0.01),
+              (cx - 0.01, cy + 0.01)], 1.75, 9.0, "steel"),
+            ([(cx - 0.22, cy - 0.22), (cx + 0.22, cy - 0.22), (cx + 0.22, cy + 0.22),
+              (cx - 0.22, cy + 0.22)], 1.70, 1.78, "lamp")]
 
 
 def worktop(w, sink=True, hob=True):
@@ -363,6 +375,11 @@ def furnish(rooms, openings, P=None, persons=4):
                 break
             if not done:
                 continue
+        if r.kind not in ("corridor", "flex", "storage"):
+            ceil = getattr(P, "height", 2.4) if P is not None else 2.4
+            stem, shade = pendant(R)
+            items.append((stem[0], ceil - 0.62, ceil, stem[3], i))
+            items.append((shade[0], ceil - 0.70, ceil - 0.62, shade[3], i))
         if r.kind not in ("corridor", "flex"):
             cameras.append((i, _camera(R, doors)))
     return items, cameras

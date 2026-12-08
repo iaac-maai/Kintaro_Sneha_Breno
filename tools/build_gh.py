@@ -239,25 +239,25 @@ folder = panel("", 20, 20, 300, 40, name="code_folder")  # empty = folder of the
 si["code_folder"].AddSource(folder)
 PLOT = [(0, 0), (30, 0), (30, 40), (0, 40), (0, 0)]
 plot = geo_param("curve", "Plot", rg.Polyline([rg.Point3d(x * k, y * k, 0) for x, y in PLOT])
-                 .ToPolylineCurve(), 220, 90)
+                 .ToPolylineCurve(), 230, 130)
 si["site"].AddSource(plot)
-entry = geo_param("point", "Entry", rg.Point3d(12 * k, 0, 0), 220, 120)
+entry = geo_param("point", "Entry", rg.Point3d(12 * k, 0, 0), 230, 165)
 si["entry"].AddSource(entry)
 own = Grasshopper.Kernel.Parameters.Param_Curve()
 own.CreateAttributes()
 own.NickName = "House outline"
-place(own, 220, 60)
+place(own, 230, 200)
 si["house"].AddSource(own)
 own_note = panel("OPTIONAL - your own house shape:\nright-click 'House outline' > Set one Curve "
                  "and pick a closed curve inside the plot. Empty = the site generates one "
                  "(house_area, seed).\nPlot and Entry: right-click > Set one Curve / Point.",
                  -120, -60, 330, 75, C(255, 255, 240, 160))
 s_objs = [site, plot, entry, own, own_note,
-          slider(si["seed"], 0, 100, 0, 120, 160, name="site seed"),
-          slider(si["house_area"], 80, 260, 140, 120, 185),
-          slider(si["cars"], 0, 4, 2, 120, 210),
-          toggle(si["add_pool"], True, 120, 235)]
-site_rep = panel("", 20, 290, 380, 230, C(255, 235, 245, 230), name="site report")
+          slider(si["seed"], 0, 100, 0, 60, 260, name="site seed"),
+          slider(si["house_area"], 80, 260, 140, 60, 285),
+          slider(si["cars"], 0, 4, 2, 60, 310),
+          toggle(si["add_pool"], True, 60, 335)]
+site_rep = panel("", 20, 380, 380, 230, C(255, 235, 245, 230), name="site report")
 site_rep.AddSource(so["report"])
 s_objs.append(site_rep)
 s_objs += [preview(so["green"], C(255, 200, 225, 180), 700, 20),
@@ -321,27 +321,27 @@ hi_["garden_pt"].AddSource(so["garden_pt"])
 hi_["site"].AddSource(so["model"])
 y0 = 140
 h_objs = [house,
-          slider(hi_["seed"], 0, 100, 0, X + 200, y0),
-          slider(hi_["bedrooms"], 0, 6, 3, X + 200, y0 + 25),
-          slider(hi_["doubles"], 0, 6, 2, X + 200, y0 + 50),
-          slider(hi_["bathrooms"], 0, 3, 1, X + 200, y0 + 75),
-          toggle(hi_["ensuite"], True, X + 200, y0 + 100),
-          slider(hi_["wc"], 0, 2, 1, X + 200, y0 + 125),
-          slider(hi_["living"], 0, 2, 1, X + 200, y0 + 150),
-          slider(hi_["kitchen"], 0, 2, 1, X + 200, y0 + 175),
-          slider(hi_["dining"], 0, 2, 1, X + 200, y0 + 200),
-          toggle(hi_["open_plan"], False, X + 200, y0 + 225),
-          toggle(hi_["utility"], True, X + 200, y0 + 250),
-          slider(hi_["height"], 2.1, 3.5, 2.4, X + 200, y0 + 380, decimals=2),
-          toggle(hi_["corridor_on"], False, X + 200, y0 + 405),
-          slider(hi_["max_span"], 3.0, 9.0, 6.0, X + 200, y0 + 430, decimals=1),
-          value_list(hi_["roof_type"], ["flat", "mono", "gable", "hip"], "hip", X + 200, y0 + 470),
-          slider(hi_["roof_pitch"], 0, 60, 30, X + 200, y0 + 500),
-          slider(hi_["overhang"], 0.0, 1.2, 0.4, X + 200, y0 + 525, decimals=2),
-          toggle(hi_["roof_flip"], False, X + 200, y0 + 550),
-          toggle(hi_["add_furniture"], True, X + 200, y0 + 575)]
+          slider(hi_["seed"], 0, 100, 0, X + 110, y0),
+          slider(hi_["bedrooms"], 0, 6, 3, X + 110, y0 + 25),
+          slider(hi_["doubles"], 0, 6, 2, X + 110, y0 + 50),
+          slider(hi_["bathrooms"], 0, 3, 1, X + 110, y0 + 75),
+          toggle(hi_["ensuite"], True, X + 110, y0 + 100),
+          slider(hi_["wc"], 0, 2, 1, X + 110, y0 + 125),
+          slider(hi_["living"], 0, 2, 1, X + 110, y0 + 150),
+          slider(hi_["kitchen"], 0, 2, 1, X + 110, y0 + 175),
+          slider(hi_["dining"], 0, 2, 1, X + 110, y0 + 200),
+          toggle(hi_["open_plan"], False, X + 110, y0 + 225),
+          toggle(hi_["utility"], True, X + 110, y0 + 250),
+          slider(hi_["height"], 2.1, 3.5, 2.4, X + 110, y0 + 380, decimals=2),
+          toggle(hi_["corridor_on"], False, X + 110, y0 + 405),
+          slider(hi_["max_span"], 3.0, 9.0, 6.0, X + 110, y0 + 430, decimals=1),
+          value_list(hi_["roof_type"], ["flat", "mono", "gable", "hip"], "hip", X + 110, y0 + 470),
+          slider(hi_["roof_pitch"], 0, 60, 30, X + 110, y0 + 500),
+          slider(hi_["overhang"], 0.0, 1.2, 0.4, X + 110, y0 + 525, decimals=2),
+          toggle(hi_["roof_flip"], False, X + 110, y0 + 550),
+          toggle(hi_["add_furniture"], True, X + 110, y0 + 575)]
 sizes = panel("# one per line, net m2 or W x L in m\n# bedroom = 12\n# Bedroom 2 = 3 x 3.5\n"
-              "living = 18", X + 40, y0 + 275, 260, 90, name="sizes")
+              "living = 18", X - 60, y0 + 275, 260, 90, name="sizes")
 hi_["sizes"].AddSource(sizes)
 h_objs.append(sizes)
 rep = panel("", X + 760, -320, 520, 440, C(255, 255, 250, 235), name="report")
@@ -475,16 +475,16 @@ rnd, ri, ro = script_component(os.path.join(REPO, "grasshopper", "render_compone
                                "HouseRender", RENDER_IN, RENDER_OUT, RX + 300, RY)
 ri["house"].AddSource(ho["model"])
 ri["site"].AddSource(so["model"])
-r_objs = [rnd, button(ri["bake"], RX + 120, RY + 40, "BAKE"),
-          button(ri["capture"], RX + 120, RY + 65, "SAVE IMAGES"),
-          value_list(ri["mode"], ["Rendered", "Raytraced"], "Rendered", RX + 80, RY + 90),
-          slider(ri["passes"], 20, 1000, 150, RX + 100, RY + 120),
-          slider(ri["month"], 1, 12, 6, RX + 100, RY + 170),
-          slider(ri["day"], 1, 31, 21, RX + 100, RY + 195),
-          slider(ri["hour"], 6.0, 21.0, 17.0, RX + 100, RY + 220, decimals=1),
-          slider(ri["lens"], 10.0, 35.0, 16.0, RX + 100, RY + 245, decimals=0),
-          toggle(ri["lights"], False, RX + 100, RY + 270)]
-size_p = panel("1920 x 1080", RX + 100, RY + 145, 120, 20, name="size")
+r_objs = [rnd, button(ri["bake"], RX + 60, RY + 40, "BAKE"),
+          button(ri["capture"], RX + 60, RY + 65, "SAVE IMAGES"),
+          value_list(ri["mode"], ["Rendered", "Raytraced"], "Rendered", RX + 20, RY + 90),
+          slider(ri["passes"], 20, 1000, 150, RX + 0, RY + 120),
+          slider(ri["month"], 1, 12, 6, RX + 0, RY + 170),
+          slider(ri["day"], 1, 31, 21, RX + 0, RY + 195),
+          slider(ri["hour"], 6.0, 21.0, 17.0, RX + 0, RY + 220, decimals=1),
+          slider(ri["lens"], 10.0, 35.0, 20.0, RX + 0, RY + 245, decimals=0),
+          toggle(ri["lights"], False, RX + 0, RY + 270)]
+size_p = panel("1920 x 1080", RX + 0, RY + 300, 120, 20, name="size")
 ri["size"].AddSource(size_p)
 rrep = panel("", RX + 560, RY, 380, 160, C(255, 240, 240, 255), name="render report")
 rrep.AddSource(ro["report"])

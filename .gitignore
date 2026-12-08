@@ -231,3 +231,6 @@ __marimo__/
 
 # render output (copy the images you want into docs/img)
 renders/
+
+# demo video frames and output
+video/
