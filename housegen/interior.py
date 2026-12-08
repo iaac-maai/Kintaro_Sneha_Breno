@@ -456,11 +456,22 @@ def _best_spot(it, prefer, R, doors, wins, placed):
 def _camera(R, doors):
     """Camera in the corner nearest a door (as you walk in), looking at the far corner."""
     ins = 0.3
+    w, d = R[2] - R[0], R[3] - R[1]
+
+    def dd(c):
+        return min(dist_point_seg(c, p, q)[0] for p, q in doors) if doors else 0.0
+    if max(w, d) > 1.8 * min(w, d):
+        # long narrow room: a corner view would stare at the near wall, so stand in the
+        # middle of the short end nearest a door and look down the length of the room
+        cx, cy = (R[0] + R[2]) / 2.0, (R[1] + R[3]) / 2.0
+        ends = ([(R[0] + ins, cy), (R[2] - ins, cy)] if w > d else
+                [(cx, R[1] + ins), (cx, R[3] - ins)])
+        k = min(range(2), key=lambda j: dd(ends[j]))
+        pos, tgt = ends[k], ends[1 - k]
+        return (pos[0], pos[1], EYE), (tgt[0], tgt[1], 1.0)
     corners = [(R[0] + ins, R[1] + ins), (R[2] - ins, R[1] + ins), (R[2] - ins, R[3] - ins),
                (R[0] + ins, R[3] - ins)]
     if doors:
-        def dd(c):
-            return min(dist_point_seg(c, p, q)[0] for p, q in doors)
         k = min(range(4), key=lambda j: dd(corners[j]))
     else:
         k = 0

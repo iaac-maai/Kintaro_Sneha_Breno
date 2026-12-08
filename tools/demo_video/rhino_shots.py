@@ -124,17 +124,22 @@ def layer_visible(full, on):
         ch.SetPersistentVisibility(on)
 
 
+USER_IDS = ("2894db43-b4b5-4ecf-bc10-e9156a086ddb",     # plot
+            "1edef726-ee85-420f-a671-44b1e43280a9",     # house outline
+            "36470b6a-d25c-4990-a71b-a83c5b372cdf")     # entry point
+
+
 def user_curves(on):
-    """The plot, house curve and entry point drawn by the user (layer of the plot curve)."""
-    for gid in ("2894db43-b4b5-4ecf-bc10-e9156a086ddb", "1edef726-ee85-420f-a671-44b1e43280a9",
-                "36470b6a-d25c-4990-a71b-a83c5b372cdf"):
-        ro = doc.Objects.FindId(System.Guid(gid))
-        if ro is None:
+    """The plot, house outline and entry point drawn by the user. Hidden objects do not
+    reload into Grasshopper, so show them before changing their geometry."""
+    for gid in USER_IDS:
+        g = System.Guid(gid)
+        if doc.Objects.FindId(g) is None:
             continue
         if on:
-            doc.Objects.Show(ro, True)
+            doc.Objects.Show(g, True)
         else:
-            doc.Objects.Hide(ro, True)
+            doc.Objects.Hide(g, True)
 
 
 def view():
@@ -285,6 +290,36 @@ def msg(cnick):
     return str(comp(cnick).Message)
 
 
+def report_lines():
+    return [str(x) for x in out_param("HouseGen", "report").VolatileData.AllData(True)]
+
+
+def metrics():
+    """Numbers from the HouseGen report for the on-screen card."""
+    import re
+    m = {"rooms": 0, "warnings": 0}
+    for l in report_lines():
+        t = l.strip()
+        g = re.search(r"Usable internal area \(GIA\)\s+([0-9.]+)", t)
+        if g:
+            m["gia"] = float(g.group(1))
+        g = re.search(r"Footprint \(outside of walls\)\s+([0-9.]+)", t)
+        if g:
+            m["footprint"] = float(g.group(1))
+        if " m2 " in t and "(min" in t:
+            m["rooms"] += 1
+        if t.startswith("[WARN]"):
+            m["warnings"] += 1
+        g = re.match(r"Living room\s+([0-9.]+) m2", t)
+        if g:
+            m["living"] = float(g.group(1))
+        g = re.search(r"front door \(([^)]+)\)", t)
+        if g and t.startswith("Path"):
+            m["door"] = g.group(1)
+    m["status"] = msg("HouseGen").split(" - ")[-1]
+    return m
+
+
 # ------------------------------------------------------------------ shots
 def base_state():
     set_toggle("run sun hours", False)
@@ -303,10 +338,10 @@ def shot_input():
     top_view(bb.Center, (bb.Max.X - bb.Min.X) / 1000.0 * 1.15, (bb.Max.Y - bb.Min.Y) / 1000.0 * 1.12)
     grab(os.path.join(o, "view_curve.png"))
     canvas_shot(os.path.join(o, "gh_site.png"),
-                ["HouseSite", "House outline", "Plot", "Entry", "site seed"],
-                select=["House outline"])
-    canvas_shot(os.path.join(o, "gh_boundary.png"),
-                ["HouseSite", "HouseGen"], select=["HouseGen"], pad=40)
+                ["HouseSite", "House outline", "Plot", "Entry"],
+                select=["House outline"], pad=18, w=1000, h=620)
+    canvas_shot(os.path.join(o, "gh_housegen.png"), ["HouseGen"], select=["HouseGen"],
+                pad=16, w=640, h=1000)
     log("01_input", {"msg": msg("HouseGen")})
 
 
@@ -354,8 +389,8 @@ def shot_build():
         plan_layers(**kw)
         solve()
         grab(os.path.join(o, nm + ".png"))
-    canvas_shot(os.path.join(o, "gh_house.png"), ["HouseGen", "seed", "bedrooms", "sizes"],
-                select=["HouseGen"], pad=30)
+    canvas_shot(os.path.join(o, "gh_house.png"), ["HouseGen"], select=["HouseGen"],
+                pad=16, w=640, h=1000)
     canvas_shot(os.path.join(o, "gh_report.png"), ["report", "ok"], pad=10)
     log("02_build", {"steps": [s[0] for s in steps], "msg": msg("HouseGen")})
 
@@ -377,7 +412,7 @@ def shot_seeds(seeds=(3, 46, 25, 2, 6, HERO_SEED)):
         canvas_shot(os.path.join(o, "gh_seed_%02d.png" % s),
                     ["seed", "bedrooms", "doubles", "bathrooms", "ensuite", "wc", "living"],
                     select=["seed"], pad=24, w=1000, h=560)
-        info.append((s, msg("HouseGen")))
+        info.append((s, msg("HouseGen"), metrics()))
     log("03_seeds", {"seeds": info})
 
 
@@ -507,3 +542,76 @@ def shot_renders(passes=150, rooms=("Living room", "Kitchen", "Dining room", "Be
     layer_visible("HouseGen Render", False)
     set_preview_mode(True)
     log("07_renders", {"views": done})
+
+
+def outline_obj():
+    return doc.Objects.FindId(System.Guid(USER_IDS[1]))
+
+
+def shot_edit(n=36, push=2.2):
+    """Live edit: one side of the drawn outline is pulled out and back while HouseGen
+    re-solves every frame. Writes plan frames with the curve on top."""
+    base_state()
+    user_curves(True)              # a hidden referenced curve does not reload into GH
+    o = os.path.join(OUT, "01b_edit")
+    set_slider("seed", HERO_SEED)
+    plan_layers(rooms=True, walls=True, openings=True, site=False)
+    ro = outline_obj()
+    rid = ro.Id
+    orig = ro.Geometry.DuplicateCurve()
+    nc = orig.ToNurbsCurve()
+    bb = orig.GetBoundingBox(True)
+    c = bb.Center
+    # control points on the garden (west) side move outwards
+    pts = [nc.Points[i].Location for i in range(nc.Points.Count)]
+    side = [i for i, p in enumerate(pts) if p.X < c.X - (c.X - bb.Min.X) * 0.35]
+    solve()
+    hc, hbb = house_box()
+    span_x = (hbb.Max.X - hbb.Min.X) / 1000.0 + 2 * push
+    top_view(hc, span_x * 1.25, (hbb.Max.Y - hbb.Min.Y) / 1000.0 * 1.3)
+    info = []
+    att = Rhino.DocObjects.ObjectAttributes()
+    att.ColorSource = Rhino.DocObjects.ObjectColorSource.ColorFromObject
+    att.ObjectColor = sd.Color.FromArgb(232, 116, 59)
+    att.PlotWeightSource = Rhino.DocObjects.ObjectPlotWeightSource.PlotWeightFromObject
+    att.PlotWeight = 0.7
+    hi = None
+    try:
+        for f in range(n):
+            u = f / float(n - 1)
+            a = math.sin(math.pi * u) ** 2              # out and back
+            if f in (0, n - 1):
+                cur = orig.DuplicateCurve()             # untouched curve = the hero plan
+            else:
+                cur = orig.ToNurbsCurve()
+                for i in side:
+                    p = pts[i]
+                    w = (c.X - p.X) / (c.X - bb.Min.X)  # 0..1, strongest at the far west
+                    cur.Points.SetPoint(i, rg.Point3d(p.X - push * 1000.0 * a * w, p.Y, p.Z))
+            doc.Objects.Replace(rid, cur)
+            if hi is not None:
+                doc.Objects.Delete(hi, True)
+            top = cur.DuplicateCurve()
+            top.Translate(rg.Vector3d(0, 0, 4000))
+            hi = doc.Objects.AddCurve(top, att)
+            par = obj("House outline")
+            for g in par.PersistentData.AllData(False):
+                g.LoadGeometry(doc)
+            par.ExpireSolution(False)
+            solve()
+            user_curves(True)
+            grab(os.path.join(o, "f%04d.png" % f))
+            m = metrics()
+            info.append((f, m.get("footprint"), m.get("gia"), m["status"]))
+    finally:
+        if hi is not None:
+            doc.Objects.Delete(hi, True)
+        doc.Objects.Replace(rid, orig)
+        par = obj("House outline")
+        for g in par.PersistentData.AllData(False):
+            g.LoadGeometry(doc)
+        par.ExpireSolution(False)
+        solve()
+    canvas_shot(os.path.join(o, "gh_outline.png"), ["House outline", "HouseSite"],
+                select=["House outline"], pad=24, w=1000, h=560)
+    log("01b_edit", {"frames": info})

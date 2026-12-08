@@ -8,6 +8,7 @@ No audio: captions only.
 """
 import argparse
 import glob
+import json
 import math
 import os
 import shutil
@@ -225,13 +226,72 @@ def seg_input(t, dur):
     im = kenburns(fit(p("01_input", "view_curve.png")), t / dur, 1.0, 1.04, 0.36, 0.3)
     half = dur / 2.0
     ga = 1.0 - ease((t - half + 0.3) / 0.6)
-    im = inset(im, p("01_input", "gh_site.png"), ease((t - 0.6) / 0.5) * ga, width=800)
-    im = inset(im, p("01_input", "gh_boundary.png"), ease((t - half) / 0.5), width=800)
+    im = inset(im, p("01_input", "gh_site.png"), ease((t - 0.6) / 0.5) * ga, width=820)
+    im = inset(im, p("01_input", "gh_housegen.png"), ease((t - half) / 0.5), width=430)
     if t < half:
         return caption(im, "01  INPUT", "Draw any closed curve in Rhino",
                        ease((t - 0.3) / 0.5), "plot, house outline and entry point")
     return caption(im, "01  INPUT", "Plug it into HouseSite, then HouseGen", 1.0,
                    "set one curve on 'House outline'")
+
+
+def manifest():
+    try:
+        return json.load(open(p("manifest.json")))
+    except Exception:
+        return {}
+
+
+_SM = {}
+
+
+def seed_metrics():
+    if not _SM:
+        for row in manifest().get("03_seeds", {}).get("seeds", []):
+            if len(row) > 2:
+                _SM[row[0]] = row[2]
+    return _SM
+
+
+def stats(frame, rows, alpha=1.0, widths=None):
+    """Numbers card, top right (values from the HouseGen report)."""
+    if alpha <= 0:
+        return frame
+    base = frame.convert("RGBA")
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    fl, fv = font(22, "Medium"), font(40, "Demi")
+    widths = widths or [230] * len(rows)
+    w = sum(widths) + 24
+    x0, y0 = W - 48 - w, 48
+    d.rounded_rectangle((x0, y0, x0 + w, y0 + 104), 12, fill=(18, 19, 22, 210))
+    for k, (lab, val) in enumerate(rows):
+        x = x0 + 24 + sum(widths[:k])
+        d.text((x, y0 + 14), lab.upper(), font=fl, fill=ACCENT + (255,))
+        col = (255, 255, 255, 255)
+        if lab == "Warnings" and val != "0":
+            col = (255, 214, 150, 255)
+        d.text((x, y0 + 44), val, font=fv, fill=col)
+    return Image.alpha_composite(base, _fade(layer, alpha)).convert("RGB")
+
+
+def seg_edit(t, dur):
+    fs = sorted(glob.glob(p("01b_edit", "f*.png")))
+    if not fs:
+        return Image.new("RGB", (W, H), DARK)
+    # hold the untouched plan, then step through the re-solves (no blending: two different
+    # layouts cross-faded read as mush; hard cuts read like the live canvas)
+    u = max(0.0, min(1.0, (t - 1.0) / (dur - 2.0))) * (len(fs) - 1)
+    i = int(round(u))
+    im = fit(fs[i])
+    rows = manifest().get("01b_edit", {}).get("frames", [])
+    if rows:
+        r = rows[min(len(rows) - 1, int(round(u)))]
+        im = stats(im, [("Footprint", "%.1f m²" % (r[1] or 0)),
+                        ("Usable area", "%.1f m²" % (r[2] or 0))])
+    im = inset(im, p("01b_edit", "gh_outline.png"), ease((t - 0.4) / 0.5), width=700)
+    return caption(im, "01  INPUT", "Pull the curve, the plan follows", 1.0,
+                   "HouseGen re-solves the rooms on every change")
 
 
 BUILD = [("a_outline", "Walls follow the outline", "external walls offset from the curve"),
@@ -245,7 +305,7 @@ def seg_build(t, dur):
     each = dur / len(BUILD)
     i, j, a = seq(t, BUILD, each, 0.5)
     im = blend(fit(p("02_build", BUILD[i][0] + ".png")), fit(p("02_build", BUILD[j][0] + ".png")), a)
-    im = inset(im, p("02_build", "gh_house.png"), ease((t - 0.3) / 0.5), width=800)
+    im = inset(im, p("02_build", "gh_house.png"), ease((t - 0.3) / 0.5), width=430)
     k = j if a > 0.5 else i
     return caption(im, "02  GENERATE  %d/5" % (k + 1), BUILD[k][1], 1.0, BUILD[k][2])
 
@@ -259,9 +319,16 @@ def seg_seeds(t, dur):
     im = inset(im, p("03_seeds", "gh_seed_%02d.png" % SEEDS[k]), 1.0, width=800)
     hero = k == len(SEEDS) - 1
     im = tag(im, "seed %d%s" % (SEEDS[k], "  —  chosen" if hero else ""))
+    m = seed_metrics().get(SEEDS[k])
+    if m:
+        st = m.get("status", "")
+        im = stats(im, [("Front door into", m.get("door", "?")),
+                        ("Living room", "%.1f m²" % m.get("living", 0)),
+                        ("Warnings", "%d" % m.get("warnings", 0))],
+                   widths=(330, 230, 190))
     return caption(im, "03  SEEDS", "Same brief, new seed, new plan", 1.0,
-                   "seed 11 kept: front door opens into the entrance hall" if hero else
-                   "one slider, a different valid layout each time")
+                   "seed 11 kept: front door opens into the entrance hall"
+                   if hero else "one slider, a different valid layout each time")
 
 
 def seg_footprints(t, dur):
@@ -337,6 +404,10 @@ def seg_exteriors(t, dur):
     return caption(im, "07  RENDER", EXT[k][1], 1.0, "Rhino Raytraced, 150 passes")
 
 
+# per-room framing for the slow zoom: (zoom start, zoom end, centre x, centre y)
+CROP = {"Bedroom 1": (1.3, 1.36, 0.2, 0.55)}   # narrow room: crop the near wall on the right
+
+
 def interiors():
     out = []
     for r in ROOMS:
@@ -354,7 +425,8 @@ def seg_interiors(t, dur):
     i, j, a = seq(t, items, each, 0.5)
 
     def fr(k, tt):
-        return kenburns(fit(items[k][0]), tt / (each + 0.5), 1.0, 1.06)
+        z0, z1, cx, cy = CROP.get(items[k][1], (1.0, 1.06, 0.5, 0.5))
+        return kenburns(fit(items[k][0]), tt / (each + 0.5), z0, z1, cx, cy)
     im = fr(i, t - i * each + (0 if i == 0 else 0.5))
     if a > 0:
         im = blend(im, fr(j, 0.0), a)
@@ -365,7 +437,8 @@ def seg_interiors(t, dur):
 
 def timeline():
     n_int = max(1, len(interiors()))
-    return [(seg_title, 4.0), (seg_input, 8.0), (seg_build, 12.0), (seg_seeds, 12.0),
+    return [(seg_title, 4.0), (seg_input, 8.0), (seg_edit, 7.0), (seg_build, 12.0),
+            (seg_seeds, 13.0),
             (seg_footprints, 4.5), (seg_roofs, 11.0), (seg_sun, 11.0), (seg_morph, 4.0),
             (seg_exteriors, 9.0), (seg_interiors, 3.0 * n_int), (seg_end, 5.0)]
 
