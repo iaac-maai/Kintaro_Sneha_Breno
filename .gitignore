@@ -234,3 +234,6 @@ renders/
 
 # demo video frames and output
 video/
+
+# Kaggle CVC-FP download (licence unknown: keep out of the repo)
+data/raw/

@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kintaro HouseGen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#141212;--bg2:#1b1818;--ink:#efece6;--mute:#8d8781;--line:#2d2927;--line2:#3d3835;
+  --pink:#f09a94;--pink2:#c9706a;--ok:#8fd19e;--warn:#f2c46b;--err:#f0716a;
+  --display:"Anton","Impact","Arial Narrow",sans-serif;--mono:"Space Mono",ui-monospace,Menlo,monospace;
+  --body:"Inter",-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.07;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+a{color:inherit}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase}
+.pink{color:var(--pink)}
+.mute{color:var(--mute)}
+.wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 40px}
+section{position:relative;z-index:1;padding:120px 0;border-top:1px solid var(--line)}
+h2{font:400 clamp(56px,9vw,140px)/.9 var(--display);text-transform:uppercase;margin:0 0 24px;letter-spacing:.005em}
+h2 .pink{display:block}
+h3{font:400 30px/1 var(--display);text-transform:uppercase;margin:0;letter-spacing:.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+.pill{text-decoration:none;display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;background:transparent;
+  border:1px solid var(--line2);border-radius:999px;padding:10px 18px;color:var(--ink);transition:.25s}
+.pill:hover,.pill.on{border-color:var(--pink);color:var(--bg);background:var(--pink)}
+.pill.ghost.on{background:transparent;color:var(--pink)}
+
+/* cursor */
+#cur,#dot{position:fixed;left:0;top:0;pointer-events:none;z-index:100;border-radius:50%;transform:translate(-50%,-50%)}
+#cur{width:38px;height:38px;border:1px solid rgba(239,236,230,.7);transition:width .25s,height .25s,background .25s,border-color .25s}
+#cur.big{width:74px;height:74px;background:rgba(240,154,148,.12);border-color:var(--pink)}
+#dot{width:4px;height:4px;background:var(--ink)}
+@media (hover:none){#cur,#dot{display:none}}
+
+/* header */
+header{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:22px 40px;
+  background:linear-gradient(var(--bg) 30%,transparent);pointer-events:none}
+header>*{pointer-events:auto}
+.logo{font:400 26px/1 var(--display);letter-spacing:.02em;text-decoration:none}
+.logo span{color:var(--pink)}
+header nav{display:flex;gap:8px}
+#prog{position:fixed;top:0;left:0;height:2px;background:var(--pink);z-index:60;width:0}
+#side{position:fixed;right:22px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:14px}
+#side a{width:7px;height:7px;border-radius:50%;background:var(--line2);display:block;transition:.3s}
+#side a.on{background:var(--pink);transform:scale(1.5)}
+
+/* hero */
+#hero{min-height:100vh;border:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0}
+#net{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.hero-in{position:relative;z-index:1;text-align:center;width:100%}
+.huge{font:400 clamp(110px,24vw,380px)/.8 var(--display);text-transform:uppercase;margin:0;color:var(--ink);letter-spacing:-.005em;
+  user-select:none}
+.huge span{display:inline-block;transform:translateY(110%);opacity:0;animation:rise .9s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes rise{to{transform:none;opacity:1}}
+.spread{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);font:400 clamp(30px,5.2vw,78px)/1 var(--display);
+  color:var(--pink);letter-spacing:.42em;text-transform:uppercase;pointer-events:none}
+.tag{display:inline-block;margin-top:34px;background:var(--bg);border:1px solid var(--line2);padding:10px 18px;color:var(--pink)}
+.hero-foot{position:absolute;bottom:28px;left:40px;right:40px;display:flex;justify-content:space-between;align-items:flex-end;z-index:1;gap:20px}
+.hero-foot p{max-width:420px;margin:0;color:var(--mute);font-size:13px;text-align:center}
+.scroll{border-left:1px solid var(--line2);padding-left:12px}
+
+/* index list */
+.idx{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.idx li{display:grid;grid-template-columns:70px minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;padding:20px 0;border-bottom:1px solid var(--line);
+  cursor:pointer;transition:padding .3s}
+.idx li:hover{padding-left:16px}
+.idx li:hover h3{color:var(--pink)}
+.idx h3{font-size:clamp(34px,4.6vw,64px);transition:color .3s}
+.idx p{margin:0;color:var(--mute);font-size:14px}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);margin-top:48px}
+.stat{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:26px 24px}
+.stat b{display:block;font:400 clamp(54px,6vw,92px)/1 var(--display);margin:10px 0 6px}
+.stat small{color:var(--mute);font-size:13px}
+
+/* playground */
+.play{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:28px;margin-top:40px}
+.board{position:relative;border:1px solid var(--line);background:var(--bg2);border-radius:4px;overflow:hidden}
+#canvas{display:block;width:100%;aspect-ratio:4/3;touch-action:none}
+.board .hud{position:absolute;left:16px;top:14px;right:16px;display:flex;justify-content:space-between;pointer-events:none}
+.board .tools{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;border-top:1px solid var(--line)}
+#tip{position:fixed;z-index:90;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:3px;font-size:12px;
+  opacity:0;transition:opacity .15s;max-width:240px}
+#tip b{font:400 18px/1.1 var(--display);text-transform:uppercase;display:block}
+.panel{border:1px solid var(--line);border-radius:4px;padding:22px;background:var(--bg2)}
+.seedbox{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:18px}
+.seedbox b{font:400 96px/.85 var(--display)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:none;font-size:18px;transition:.2s}
+.step button:hover{border-color:var(--pink);color:var(--pink)}
+.ctl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ctl .v{font:400 28px/1 var(--display);min-width:28px;text-align:center}
+input[type=range]{width:100%;accent-color:var(--pink)}
+.status{display:flex;align-items:center;gap:12px;margin:18px 0 8px}
+.badge{font-family:var(--mono);font-size:10px;letter-spacing:.16em;padding:4px 10px;border-radius:999px;color:var(--bg);font-weight:700}
+.OK{background:var(--ok)}.WARNINGS{background:var(--warn)}.ERROR,.CRASH{background:var(--err)}.SKIPPED_INPUT{background:var(--mute)}
+.mrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.mrow div{border:1px solid var(--line);padding:10px}
+.mrow b{display:block;font:400 30px/1 var(--display)}
+.issues{list-style:none;margin:10px 0 0;padding:0;max-height:300px;overflow:auto}
+.issues li{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;color:#cfcac3;transition:color .2s}
+.issues li:hover{color:var(--ink)}
+.issues .lv{font-family:var(--mono);font-size:10px;letter-spacing:.14em;margin-right:8px}
+.issues .cat{color:var(--mute);font-family:var(--mono);font-size:10px;margin-left:6px}
+details summary{cursor:pointer;color:var(--mute);margin-top:12px}
+pre{white-space:pre-wrap;font:11px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line);padding:12px;max-height:280px;overflow:auto}
+.room{transition:fill-opacity .2s,stroke-width .2s}
+.room.hl{stroke:var(--pink);stroke-width:.14}
+.room.dim{fill-opacity:.25}
+.handle{cursor:grab;fill:var(--bg);stroke:var(--pink);stroke-width:.08}
+.handle:hover{fill:var(--pink)}
+.edge{stroke:transparent;stroke-width:.6;cursor:copy}
+.busy #canvas .plan{opacity:.55;transition:opacity .2s}
+
+/* failures */
+.toggle{display:inline-flex;border:1px solid var(--line2);border-radius:999px;padding:4px;gap:4px}
+.toggle button{border:0;background:none;border-radius:999px;padding:8px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);transition:.25s}
+.toggle button.on{background:var(--pink);color:var(--bg)}
+.fail{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;margin-top:40px}
+.cat{display:grid;grid-template-columns:200px minmax(0,1fr) 54px;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.cat:hover .lbl,.cat.sel .lbl{color:var(--pink)}
+.cat .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;transition:color .2s}
+.cat .track{position:relative;height:14px}
+.cat .b1,.cat .b2{position:absolute;left:0;height:6px;border-radius:2px;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.cat .b1{top:0;background:var(--pink)}
+.cat .b2{top:8px;background:var(--line2)}
+.cat .n{text-align:right;font:400 22px/1 var(--display)}
+.legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:6px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.band{display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.band .stack{display:flex;height:16px;border-radius:2px;overflow:hidden;background:var(--line)}
+.band .stack i{display:block;height:100%;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.insight{margin-top:28px;border-left:2px solid var(--pink);padding:6px 0 6px 18px;color:#d6d1ca;font-size:14px}
+
+/* gallery */
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:40px 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.card{position:relative;background:var(--bg);cursor:pointer;overflow:hidden}
+.card .pic{position:relative;aspect-ratio:1/1;background:#0c0b0b}
+.card .pic img,.card .pic svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .45s,transform .6s}
+.card .pic svg{opacity:0;transform:scale(1.04);padding:14px}
+.card:hover .pic img{opacity:0;transform:scale(.96)}
+.card:hover .pic svg{opacity:1;transform:none}
+.card .lab{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;z-index:2}
+.card .meta{padding:14px 16px 18px;border-top:1px solid var(--line)}
+.card .meta h4{font:400 26px/1 var(--display);margin:0 0 6px;text-transform:uppercase}
+.card .meta p{margin:6px 0 0;color:var(--mute);font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chips span{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--line2);border-radius:999px;padding:2px 8px;margin:6px 4px 0 0;color:var(--mute)}
+#more{margin:28px auto 0;display:block}
+
+/* architecture */
+.arch{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px;margin-top:40px}
+#diagram{width:100%;height:auto;display:block}
+#diagram .node rect{fill:var(--bg2);stroke:#5a524e;stroke-width:1.2;transition:.25s}
+#diagram .node text{fill:var(--ink);font:700 13px var(--mono);letter-spacing:.04em}
+#diagram .node .sub{fill:var(--mute);font-weight:400;font-size:11px}
+#diagram .node:hover rect,#diagram .node.on rect{stroke:var(--pink);fill:#251f1e}
+#diagram .core rect{stroke:var(--pink)}
+#diagram .flow{fill:none;stroke:#6b625d;stroke-width:1.4;stroke-dasharray:5 6;animation:dash 1.4s linear infinite}
+#diagram .flow.hot{stroke:var(--pink);stroke-width:2}
+@keyframes dash{to{stroke-dashoffset:-22}}
+#diagram .zone{fill:none;stroke:#3d3835;stroke-dasharray:2 4}
+#diagram .zl{fill:var(--mute);font:10px var(--mono);letter-spacing:.18em}
+.code{white-space:pre;max-height:none;font:12.5px/1.75 var(--mono);background:var(--bg2);border:1px solid var(--line);padding:20px;margin:0;overflow:auto;color:#cfcac3}
+.code .k{color:var(--pink)}.code .c{color:var(--mute)}
+.code .ln{display:block;transition:background .2s;padding:0 6px;margin:0 -6px}
+.code .ln.on{background:rgba(240,154,148,.12)}
+#nodeinfo{min-height:72px;margin-top:16px;color:#d6d1ca;font-size:14px}
+
+/* footer */
+footer{position:relative;z-index:1;border-top:1px solid var(--line);padding:70px 0 26px;overflow:hidden}
+.foot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.foot-grid p{margin:8px 0 0;color:#cfcac3;font-size:13px}
+.word{font:400 clamp(120px,27vw,420px)/.78 var(--display);text-transform:uppercase;margin:50px 0 20px;letter-spacing:-.01em;white-space:nowrap}
+.word span{color:var(--pink)}
+.foot-bar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .9s,transform .9s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{opacity:1;transform:none}
+.offline{color:var(--err)}
+@media (max-width:1000px){
+  .wrap{padding:0 18px}header{padding:16px 18px}section{padding:80px 0}
+  .play,.fail,.arch{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .idx li{grid-template-columns:44px minmax(0,1fr)}.idx p{grid-column:2}
+  .foot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cat{grid-template-columns:130px minmax(0,1fr) 44px}
+  .hero-foot{left:18px;right:18px}.hero-foot p{display:none}
+  header nav .pill:not(.keep){display:none}#side{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.huge span,.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div id="prog"></div><div id="cur"></div><div id="dot"></div><div id="tip"></div>
+<header>
+  <a class="logo" href="#hero">KINTARO<span>.</span></a>
+  <nav>
+    <a class="pill" href="#play">Playground</a>
+    <a class="pill" href="#fail">Where it fails</a>
+    <a class="pill" href="#data">Dataset</a>
+    <a class="pill keep" href="#arch">Architecture</a>
+  </nav>
+</header>
+<nav id="side"></nav>
+
+<section id="hero">
+  <canvas id="net"></canvas>
+  <div class="hero-in">
+    <p class="mono pink" style="margin:0 0 28px">( 41.3968° N, 2.1940° E )</p>
+    <h1 class="huge" aria-label="Kintaro"><span>K</span><span>I</span><span>N</span><span>T</span><span>A</span><span>R</span><span>O</span></h1>
+    <div class="spread">House&nbsp;Generator</div>
+    <div class="tag mono">Oh&hellip; &amp; it tells you where it fails</div>
+  </div>
+  <div class="hero-foot">
+    <span class="mono scroll mute">Scroll</span>
+    <p>Draw a house outline. Get a plan checked against UK space standards. Then watch it run on 121 real floor plans, failures included.</p>
+    <span class="mono mute" id="svc">model service &middot; …</span>
+  </div>
+</section>
+
+<section id="intro"><div class="wrap">
+  <p class="mono pink">( What we are doing )</p>
+  <h2 class="reveal">Outline in.<span class="pink">Checked plan out.</span></h2>
+  <ul class="idx reveal">
+    <li data-go="play"><span class="mono mute">01</span><h3>Playground</h3><p>Drag the walls, move the entrance, change the seed. Every change goes to the model service and back in about half a second.</p></li>
+    <li data-go="fail"><span class="mono mute">02</span><h3>Where it fails</h3><p>570 runs on real French house plans. Which rules break, how often, and for which shapes.</p></li>
+    <li data-go="data"><span class="mono mute">03</span><h3>Dataset</h3><p>Every plan: the architect's drawing next to what Kintaro generated inside the same outline.</p></li>
+    <li data-go="arch"><span class="mono mute">04</span><h3>Architecture</h3><p>The model runs outside Grasshopper. Rhino, this page and the batch runner are all just clients.</p></li>
+  </ul>
+  <div class="stats reveal" id="stats"></div>
+</div></section>
+
+<section id="play"><div class="wrap">
+  <p class="mono pink">( 01 &mdash; Playground )</p>
+  <h2 class="reveal">Drag a wall.<span class="pink">Get a house.</span></h2>
+  <p class="mute" style="max-width:640px">Drag corners to reshape (right angles stay locked), double-click an edge to add a corner, double-click a corner to remove it. Drag the pink ring to move the entrance. Hover a room or a warning to see what it refers to. Arrow keys change the seed.</p>
+  <div class="play">
+    <div>
+      <div class="board" id="board">
+        <svg id="canvas" viewBox="0 0 40 30"></svg>
+        <div class="hud"><span class="mono mute" id="hud-l">&nbsp;</span><span class="mono mute" id="hud-r">&nbsp;</span></div>
+        <div class="tools">
+          <button class="pill" data-preset="rect">Rectangle</button>
+          <button class="pill" data-preset="L">L-shape</button>
+          <button class="pill" data-preset="U">U-shape</button>
+          <button class="pill" data-preset="T">T-shape</button>
+          <button class="pill" id="draw">Draw new</button>
+          <button class="pill ghost on" id="ortho">Right angles &#10003;</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="seedbox">
+        <div><span class="mono mute">Seed</span><b id="seedv">11</b></div>
+        <div class="step"><button id="sminus" aria-label="previous seed">&larr;</button><button id="splus" aria-label="next seed">&rarr;</button></div>
+      </div>
+      <div class="ctl"><span class="mono">Bedrooms</span><div class="step"><button data-d="beds:-1">&minus;</button><span class="v" id="beds">3</span><button data-d="beds:1">+</button></div></div>
+      <div class="ctl"><span class="mono">Bathrooms</span><div class="step"><button data-d="baths:-1">&minus;</button><span class="v" id="baths">1</span><button data-d="baths:1">+</button></div></div>
+      <div class="ctl"><span class="mono">Circulation</span><div class="toggle" id="mode"><button class="on" data-v="0">Hall</button><button data-v="1">Corridor</button></div></div>
+      <div class="status"><span class="badge" id="badge">&hellip;</span><span class="mono mute" id="timing"></span></div>
+      <div class="mrow"><div><span class="mono mute">Footprint</span><b id="m-fp">&ndash;</b></div><div><span class="mono mute">Usable</span><b id="m-gia">&ndash;</b></div><div><span class="mono mute">Rooms</span><b id="m-rooms">&ndash;</b></div></div>
+      <ul class="issues" id="issues"></ul>
+      <details><summary class="mono">Full report</summary><pre id="report"></pre></details>
+      <details><summary class="mono">Request JSON</summary><pre id="reqjson"></pre></details>
+    </div>
+  </div>
+</div></section>
+
+<section id="fail"><div class="wrap">
+  <p class="mono pink">( 02 &mdash; Where it fails )</p>
+  <h2 class="reveal">1,140 runs.<span class="pink">Honest numbers.</span></h2>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between">
+    <p class="mute" style="max-width:640px;margin:0">Each of 114 usable plans, 5 seeds, two briefs. <b style="color:var(--ink)">Stress</b>: the biggest programme that fits on paper. <b style="color:var(--ink)">Roomy</b>: rooms take about 80% of the space. Click a problem to filter the dataset below.</p>
+    <div class="toggle" id="brief"><button class="on" data-v="stress">Stress brief</button><button data-v="roomy">Roomy brief</button></div>
+  </div>
+  <div class="fail">
+    <div>
+      <div id="cats"></div>
+      <div class="legend mono mute"><span><i style="background:var(--pink)"></i><span id="lg1">stress</span></span><span><i style="background:var(--line2)"></i><span id="lg2">roomy</span></span></div>
+    </div>
+    <div>
+      <p class="mono mute">Status by footprint size</p>
+      <div id="bands"></div>
+      <div class="legend mono mute"><span><i style="background:var(--ok)"></i>OK</span><span><i style="background:var(--warn)"></i>Warnings</span><span><i style="background:var(--err)"></i>Error</span></div>
+      <div class="insight" id="insight"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="data"><div class="wrap">
+  <p class="mono pink">( 03 &mdash; Dataset )</p>
+  <h2 class="reveal">The architect&rsquo;s plan.<span class="pink">Then ours.</span></h2>
+  <p class="mute" style="max-width:680px">CVC-FP: 121 French house plans with segmentation masks. The outline, scale and front door are extracted from each mask, then HouseGen fills the same outline. Hover a card to swap the architect's plan for the generated one; click to open it in the playground.</p>
+  <div class="filters">
+    <div class="toggle" id="fstatus"><button class="on" data-v="">All</button><button data-v="OK">OK</button><button data-v="WARNINGS">Warnings</button><button data-v="ERROR">Error</button><button data-v="SKIPPED_INPUT">Skipped</button></div>
+    <div class="toggle" id="fseed"></div>
+    <button class="pill ghost" id="fcat" style="display:none"></button>
+    <span class="mono mute" id="fcount"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <button class="pill" id="more">Show more</button>
+</div></section>
+
+<section id="arch"><div class="wrap">
+  <p class="mono pink">( 04 &mdash; Architecture )</p>
+  <h2 class="reveal">Grasshopper draws.<span class="pink">Python thinks.</span></h2>
+  <div class="arch">
+    <div>
+      <svg id="diagram" viewBox="0 0 760 520"></svg>
+      <div id="nodeinfo" class="mute">Hover a box to see what it is and where it lives.</div>
+    </div>
+    <div>
+      <p class="mono mute">Pseudocode &mdash; housegen.generate()</p>
+      <pre class="code" id="code"></pre>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><span class="mono pink">Kintaro</span><p>A seeded house layout generator, checked against NDSS 2015, the London Housing Design Guide and Approved Document M.</p></div>
+    <div><span class="mono pink">Run it</span><p><code>python3 service/server.py</code><br><code>python3 tools/dataset/batch.py data/cvcfp</code></p></div>
+    <div><span class="mono pink">Data</span><p>CVC-FP floor plans via Kaggle (asutoshprad/floor-plan-dataset).</p></div>
+    <div><span class="mono pink">Made at</span><p>IAAC &middot; MaAI Hackathon, Barcelona</p></div>
+  </div>
+  <div class="word">Kintaro<span>.</span></div>
+  <div class="foot-bar mono mute"><span>&copy; 2026 Kintaro</span><span id="clock">Barcelona</span><a href="#hero">Back to top &uarr;</a></div>
+</div></footer>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct = (a,b) => b ? Math.round(100*a/b) : 0;
+let META = {colours:{}};
+const rgb = k => { const c = META.colours[k] || [200,200,200]; return `rgb(${c[0]},${c[1]},${c[2]})`; };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- cursor, progress, side nav, reveal ---------- */
+(() => {
+  const cur = $("#cur"), dot = $("#dot"); let x = innerWidth/2, y = innerHeight/2, cx = x, cy = y;
+  addEventListener("pointermove", e => { x = e.clientX; y = e.clientY; dot.style.transform = `translate(${x-2}px,${y-2}px)`; });
+  (function loop(){ cx += (x-cx)*.18; cy += (y-cy)*.18; cur.style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; requestAnimationFrame(loop); })();
+  document.addEventListener("pointerover", e => cur.classList.toggle("big", !!e.target.closest("a,button,.card,.idx li,.cat,.handle,.room,.node")));
+  const secs = ["hero","intro","play","fail","data","arch"];
+  $("#side").innerHTML = secs.map(s => `<a href="#${s}" aria-label="${s}"></a>`).join("");
+  addEventListener("scroll", () => {
+    const h = document.documentElement; $("#prog").style.width = (100*h.scrollTop/(h.scrollHeight-h.clientHeight)) + "%";
+    let on = 0; secs.forEach((s,i) => { if (document.getElementById(s).getBoundingClientRect().top < innerHeight*.45) on = i; });
+    $$("#side a").forEach((a,i) => a.classList.toggle("on", i === on));
+  }, {passive:true});
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); e.target.dispatchEvent(new Event("inview")); io.unobserve(e.target); } }), {threshold:.15});
+  $$(".reveal").forEach(el => io.observe(el));
+  $$(".huge span").forEach((s,i) => s.style.animationDelay = (0.15 + i*0.07) + "s");
+  $$(".idx li").forEach(li => li.onclick = () => document.getElementById(li.dataset.go).scrollIntoView());
+  const tick = () => $("#clock").textContent = "Barcelona — " + new Date().toLocaleTimeString("en-GB", {timeZone:"Europe/Madrid"});
+  tick(); setInterval(tick, 1000);
+})();
+
+/* ---------- hero: drifting plan-grid network ---------- */
+(() => {
+  const c = $("#net"), g = c.getContext("2d"); let W, H, P = [], mx = -1e4, my = -1e4;
+  function size(){ const r = devicePixelRatio || 1; W = c.clientWidth; H = c.clientHeight; c.width = W*r; c.height = H*r; g.setTransform(r,0,0,r,0,0);
+    P = Array.from({length: Math.round(W*H/16000)}, () => ({x: Math.random()*W, y: Math.random()*H, vx: (Math.random()-.5)*.25, vy: (Math.random()-.5)*.25})); }
+  size(); addEventListener("resize", size);
+  c.parentElement.addEventListener("pointermove", e => { const r = c.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; });
+  function frame(){
+    g.clearRect(0,0,W,H);
+    for (const p of P) { p.x += p.vx; p.y += p.vy; if (p.x<0||p.x>W) p.vx*=-1; if (p.y<0||p.y>H) p.vy*=-1;
+      const d = Math.hypot(p.x-mx, p.y-my); if (d < 140) { p.x += (p.x-mx)/d*.8; p.y += (p.y-my)/d*.8; } }
+    for (let i = 0; i < P.length; i++) for (let j = i+1; j < P.length; j++) {
+      const a = P[i], b = P[j], dx = a.x-b.x, dy = a.y-b.y, d = dx*dx+dy*dy;
+      if (d < 150*150) { const near = Math.hypot((a.x+b.x)/2-mx, (a.y+b.y)/2-my) < 160;
+        g.strokeStyle = near ? `rgba(240,154,148,${.55*(1-d/22500)})` : `rgba(239,236,230,${.16*(1-d/22500)})`;
+        g.beginPath(); g.moveTo(a.x,a.y);
+        // orthogonal "wall" segments: go along x then y, like a plan
+        if ((i+j)%3===0) { g.lineTo(b.x,a.y); g.lineTo(b.x,b.y); } else g.lineTo(b.x,b.y);
+        g.stroke(); } }
+    g.fillStyle = "rgba(239,236,230,.5)"; for (const p of P) g.fillRect(p.x-1,p.y-1,2,2);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+/* ---------- count-up ---------- */
+function countUp(el, to, suffix = "", dur = 1400){
+  if (reduce) { el.textContent = to + suffix; return; }
+  const t0 = performance.now();
+  (function f(t){ const k = Math.min(1,(t-t0)/dur), e = 1-Math.pow(1-k,3); el.textContent = Math.round(to*e) + suffix; if (k<1) requestAnimationFrame(f); })(t0);
+}
+
+/* ---------- plan drawing ---------- */
+function planInner(geom, Y, o = {}){
+  const pts = a => a.map(p => `${(+p[0]).toFixed(2)},${Y(p[1]).toFixed(2)}`).join(" ");
+  let s = `<g class="plan"><polygon points="${pts(geom.outline)}" fill="#efece6"/>`;
+  (geom.rooms || []).forEach((r,i) => {
+    s += `<polygon class="room" data-i="${i}" points="${pts(r.net)}" fill="${rgb(r.kind)}"/>`;
+    if (o.labels) { const cx = r.net.reduce((a,p)=>a+p[0],0)/r.net.length, cy = r.net.reduce((a,p)=>a+p[1],0)/r.net.length, fs = Math.max(.26, Math.min(.42, Math.sqrt(r.area)/9));
+      s += `<text x="${cx}" y="${Y(cy)}" font-size="${fs}" text-anchor="middle" fill="#141212" font-family="Inter" pointer-events="none">${esc(r.name)}<tspan x="${cx}" dy="${fs*1.2}" fill="#5a5450">${r.area} m²</tspan></text>`; }
+  });
+  for (const d of geom.doors || []) {
+    const [a,m,b] = d.arc;
+    s += `<polyline points="${pts(d.line)}" stroke="#141212" stroke-width=".05" fill="none"/><path d="M${a[0]},${Y(a[1])} Q${2*m[0]-(a[0]+b[0])/2},${Y(2*m[1]-(a[1]+b[1])/2)} ${b[0]},${Y(b[1])}" stroke="#141212" stroke-width=".03" fill="none"/>`;
+  }
+  if (geom.front) s += `<circle cx="${geom.front.point[0]}" cy="${Y(geom.front.point[1])}" r=".32" fill="#f09a94"/>`;
+  return s + `</g>`;
+}
+function planSVG(geom, entry){
+  const out = geom.outline || []; if (!out.length) return `<svg viewBox="0 0 10 10"></svg>`;
+  const xs = out.map(p=>p[0]), ys = out.map(p=>p[1]), pad = 1;
+  const x0 = Math.min(...xs)-pad, y0 = Math.min(...ys)-pad, w = Math.max(...xs)-x0+pad, h = Math.max(...ys)-y0+pad;
+  const Y = y => 2*y0 + h - y;
+  let s = `<svg viewBox="${x0} ${y0} ${w} ${h}" preserveAspectRatio="xMidYMid meet">` + planInner(geom, Y);
+  if (entry) s += `<circle cx="${entry[0]}" cy="${Y(entry[1])}" r=".3" fill="none" stroke="#f09a94" stroke-width=".08"/>`;
+  return s + `</svg>`;
+}
+
+/* ---------- playground ---------- */
+const PRESETS = { rect: [[0,0],[14,0],[14,9],[0,9]], L: [[0,0],[16,0],[16,7],[7,7],[7,14],[0,14]],
+  U: [[0,0],[18,0],[18,13],[12,13],[12,6],[6,6],[6,13],[0,13]], T: [[5,0],[11,0],[11,8],[16,8],[16,14],[0,14],[0,8],[5,8]] };
+const S = { poly: PRESETS.rect.map(p=>p.slice()), entry: [7,-2.5], seed: 11, beds: 3, baths: 1, corridor: false, ortho: true,
+  last: null, drawing: false, inflight: false, dirty: false, V: null, hl: -1 };
+const svg = $("#canvas");
+function fitView(){ const xs = S.poly.map(p=>p[0]).concat([S.entry?.[0] ?? 0]), ys = S.poly.map(p=>p[1]).concat([S.entry?.[1] ?? 0]);
+  const cx = (Math.max(...xs)+Math.min(...xs))/2, cy = (Math.max(...ys)+Math.min(...ys))/2;
+  const w = Math.max(26, (Math.max(...xs)-Math.min(...xs))+10, ((Math.max(...ys)-Math.min(...ys))+8)*4/3);
+  S.V = {x0: cx-w/2, y0: cy-w*3/8, w, h: w*3/4}; }
+const Yc = y => 2*S.V.y0 + S.V.h - y;
+function toWorld(ev){ const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x, Yc(q.y)]; }
+const snap = v => Math.round(v*4)/4;
+function isOrtho(P){ return P.every((p,i) => { const q = P[(i+1)%P.length]; return Math.abs(p[0]-q[0])<1e-6 || Math.abs(p[1]-q[1])<1e-6; }); }
+
+function draw(){
+  const V = S.V; let s = "";
+  for (let x = Math.ceil(V.x0); x <= V.x0+V.w; x++) s += `<line x1="${x}" y1="${V.y0}" x2="${x}" y2="${V.y0+V.h}" stroke="${x%5?"#211d1c":"#2d2927"}" stroke-width=".04"/>`;
+  for (let y = Math.ceil(V.y0); y <= V.y0+V.h; y++) s += `<line x1="${V.x0}" y1="${Yc(y)}" x2="${V.x0+V.w}" y2="${Yc(y)}" stroke="${y%5?"#211d1c":"#2d2927"}" stroke-width=".04"/>`;
+  const pts = S.poly.map(p => `${p[0]},${Yc(p[1])}`).join(" ");
+  if (S.drawing) {
+    s += `<polyline points="${pts}" fill="none" stroke="#f09a94" stroke-width=".08"/>`;
+    S.poly.forEach((p,i) => s += `<circle cx="${p[0]}" cy="${Yc(p[1])}" r="${i?.18:.32}" fill="#f09a94"/>`);
+  } else {
+    if (S.last && S.last.outline && S.last.outline.length) s += planInner({outline: S.last.outline, rooms: S.last.rooms, doors: S.last.doors, front: S.last.doors_out?.front}, Yc, {labels: true});
+    s += `<polygon points="${pts}" fill="none" stroke="#f09a94" stroke-width=".06" stroke-dasharray=".3 .2" pointer-events="none"/>`;
+    S.poly.forEach((p,i) => { const q = S.poly[(i+1)%S.poly.length];
+      s += `<line class="edge" data-e="${i}" x1="${p[0]}" y1="${Yc(p[1])}" x2="${q[0]}" y2="${Yc(q[1])}"/>`; });
+    S.poly.forEach((p,i) => s += `<circle class="handle" data-v="${i}" cx="${p[0]}" cy="${Yc(p[1])}" r=".32"/>`);
+    if (S.entry) s += `<g class="entry"><circle class="handle" data-entry="1" cx="${S.entry[0]}" cy="${Yc(S.entry[1])}" r=".55" fill="none" stroke-width=".12"/><text x="${S.entry[0]}" y="${Yc(S.entry[1])+1.25}" font-size=".55" text-anchor="middle" fill="#f09a94" font-family="Space Mono" letter-spacing=".08">ENTRY</text></g>`;
+  }
+  svg.setAttribute("viewBox", `${V.x0} ${V.y0} ${V.w} ${V.h}`);
+  svg.innerHTML = s;
+  const xs = S.poly.map(p=>p[0]), ys = S.poly.map(p=>p[1]);
+  $("#hud-l").textContent = S.poly.length ? `${(Math.max(...xs)-Math.min(...xs)).toFixed(2)} × ${(Math.max(...ys)-Math.min(...ys)).toFixed(2)} m · ${S.poly.length} corners` : "click to place corners";
+}
+
+async function generate(){
+  if (S.drawing || S.poly.length < 3) return;
+  if (S.inflight) { S.dirty = true; return; }
+  S.inflight = true; $("#board").classList.add("busy");
+  const req = { boundary: S.poly, seed: S.seed, bedrooms: S.beds, bathrooms: S.baths, corridor_on: S.corridor };
+  if (S.entry) req.entry_pt = S.entry;
+  const t = performance.now();
+  try {
+    const o = await fetch("/api/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(req)}).then(r => r.json());
+    S.last = o; showResult(o, req, Math.round(performance.now()-t));
+  } catch (e) { $("#badge").className = "badge ERROR"; $("#badge").textContent = "OFFLINE"; $("#issues").innerHTML = `<li class="offline">Model service not reachable. Start it with <code>python3 service/server.py</code>.</li>`; }
+  S.inflight = false; $("#board").classList.remove("busy");
+  draw();
+  if (S.dirty) { S.dirty = false; generate(); }
+}
+function roomsIn(msg){ const R = S.last?.rooms || []; return R.map((r,i) => msg.includes(r.name) ? i : -1).filter(i => i >= 0); }
+function showResult(o, req, rt){
+  $("#badge").className = "badge " + o.status; $("#badge").textContent = o.status;
+  $("#timing").textContent = `seed ${o.seed} · model ${o.ms} ms · round trip ${rt} ms`;
+  $("#hud-r").textContent = `${o.status} · ${o.metrics?.rooms ?? 0} rooms`;
+  const m = o.metrics || {}; $("#m-fp").textContent = (m.footprint ?? 0).toFixed(0) + " m²"; $("#m-gia").textContent = (m.gia ?? 0).toFixed(0) + " m²"; $("#m-rooms").textContent = m.rooms ?? 0;
+  const iss = (o.issues||[]).filter(i => i.level !== "INFO");
+  $("#issues").innerHTML = iss.map((i,k) => `<li data-k="${k}"><span class="lv" style="color:var(--${i.level==="ERROR"?"err":"warn"})">${i.level}</span>${esc(i.message)}<span class="cat">${i.category.replace(/_/g," ")}</span></li>`).join("") || `<li>No rule broken. This plan meets every check.</li>`;
+  $$("#issues li[data-k]").forEach(li => { const rs = roomsIn(iss[+li.dataset.k].message);
+    li.onmouseenter = () => highlight(rs); li.onmouseleave = () => highlight([]); });
+  $("#report").textContent = (o.report||[]).join("\n"); $("#reqjson").textContent = JSON.stringify(req, null, 1);
+}
+function highlight(list){ $$("#canvas .room").forEach(el => { const on = list.includes(+el.dataset.i); el.classList.toggle("hl", on); el.classList.toggle("dim", list.length > 0 && !on); }); }
+
+let dragging = null;
+svg.addEventListener("pointerdown", ev => {
+  const h = ev.target.closest(".handle");
+  if (S.drawing) {
+    const [x,y] = toWorld(ev).map(snap);
+    if (S.poly.length > 2 && Math.hypot(x-S.poly[0][0], y-S.poly[0][1]) < .6) { S.drawing = false; S.ortho = isOrtho(S.poly); syncOrtho();
+      const xs = S.poly.map(p=>p[0]), ys = S.poly.map(p=>p[1]); S.entry = [(Math.min(...xs)+Math.max(...xs))/2, Math.min(...ys)-2.5]; fitView(); draw(); generate(); return; }
+    S.poly.push([x,y]); draw(); return;
+  }
+  if (!h) return;
+  ev.preventDefault(); svg.setPointerCapture(ev.pointerId);
+  dragging = h.dataset.entry ? {entry: true} : {v: +h.dataset.v};
+});
+svg.addEventListener("pointermove", ev => {
+  if (dragging) {
+    const [x,y] = toWorld(ev).map(snap);
+    if (dragging.entry) S.entry = [x,y];
+    else { const i = dragging.v, n = S.poly.length, P = S.poly, old = P[i].slice();
+      P[i] = [x,y];
+      if (S.ortho) { const a = (i-1+n)%n, b = (i+1)%n;
+        // keep both neighbouring edges axis-aligned
+        if (Math.abs(P[a][1]-old[1]) < 1e-6) P[a][1] = y; else if (Math.abs(P[a][0]-old[0]) < 1e-6) P[a][0] = x;
+        if (Math.abs(P[b][1]-old[1]) < 1e-6) P[b][1] = y; else if (Math.abs(P[b][0]-old[0]) < 1e-6) P[b][0] = x; } }
+    draw(); generate(); return;
+  }
+  const r = ev.target.closest(".room"), tip = $("#tip");
+  if (r && S.last) { const R = S.last.rooms[+r.dataset.i];
+    const bad = (S.last.issues||[]).filter(i => i.message.startsWith(R.name + " ")).map(i => esc(i.message.replace(R.name + " ", ""))).join("<br>");
+    tip.innerHTML = `<b>${esc(R.name)}</b>${R.area} m² · ${R.width} × ${R.length} m<br><span style="opacity:.7">min ${R.min_area} m², ${R.min_width} m wide</span>${bad ? `<br><span style="color:#b3332c">${bad}</span>` : ""}`;
+    tip.style.opacity = 1; tip.style.left = Math.min(ev.clientX+16, innerWidth-260) + "px"; tip.style.top = (ev.clientY+16) + "px"; highlight([+r.dataset.i]);
+  } else { tip.style.opacity = 0; if (!ev.target.closest(".room")) highlight([]); }
+});
+svg.addEventListener("pointerup", () => { if (dragging) { dragging = null; generate(); } });
+svg.addEventListener("pointerleave", () => { $("#tip").style.opacity = 0; highlight([]); });
+svg.addEventListener("dblclick", ev => {
+  if (S.drawing) return;
+  const h = ev.target.closest(".handle[data-v]"), e = ev.target.closest(".edge");
+  if (h && S.poly.length > 3) { S.poly.splice(+h.dataset.v, 1); S.ortho = S.ortho && isOrtho(S.poly); syncOrtho(); draw(); generate(); }
+  else if (e) { const [x,y] = toWorld(ev).map(snap), i = +e.dataset.e; S.poly.splice(i+1, 0, [x,y]); S.ortho = false; syncOrtho(); draw(); generate(); }
+});
+function syncOrtho(){ $("#ortho").classList.toggle("on", S.ortho); $("#ortho").innerHTML = S.ortho ? "Right angles &#10003;" : "Right angles off"; }
+$("#ortho").onclick = () => { S.ortho = !S.ortho && isOrtho(S.poly); syncOrtho(); };
+$$("[data-preset]").forEach(b => b.onclick = () => { S.poly = PRESETS[b.dataset.preset].map(p=>p.slice()); S.drawing = false; S.ortho = true; syncOrtho();
+  const xs = S.poly.map(p=>p[0]), ys = S.poly.map(p=>p[1]); S.entry = [(Math.min(...xs)+Math.max(...xs))/2, Math.min(...ys)-2.5]; fitView(); draw(); generate(); });
+$("#draw").onclick = () => { S.drawing = true; S.poly = []; S.last = null; S.entry = null; S.V = {x0:-6,y0:-4,w:32,h:24}; draw(); $("#hud-l").textContent = "click to place corners · click the first corner to close"; };
+const setSeed = s => { S.seed = Math.max(0, s); $("#seedv").textContent = S.seed; generate(); };
+$("#splus").onclick = () => setSeed(S.seed+1); $("#sminus").onclick = () => setSeed(S.seed-1);
+addEventListener("keydown", e => { if (e.target.closest("input,textarea")) return; const r = $("#play").getBoundingClientRect(); if (r.top > innerHeight*.6 || r.bottom < innerHeight*.3) return;
+  if (e.key === "ArrowRight") { setSeed(S.seed+1); e.preventDefault(); } if (e.key === "ArrowLeft") { setSeed(S.seed-1); e.preventDefault(); } });
+$$("[data-d]").forEach(b => b.onclick = () => { const [k,d] = b.dataset.d.split(":"); S[k] = Math.max(1, Math.min(k==="beds"?5:3, S[k] + +d)); $("#"+k).textContent = S[k]; generate(); });
+$$("#mode button").forEach(b => b.onclick = () => { $$("#mode button").forEach(x => x.classList.toggle("on", x===b)); S.corridor = b.dataset.v === "1"; generate(); });
+
+/* ---------- dataset: load both briefs ---------- */
+const D = { stress: null, roomy: null, plans: {}, brief: "stress", status: "", seed: 0, cat: "", shown: 24 };
+async function loadData(){
+  const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [st, rm, pl] = await Promise.all([get("/data/results.json"), get("/data/results_roomy.json"), get("/data/plans.json")]);
+  D.stress = st; D.roomy = rm; (pl?.plans || []).forEach(p => D.plans[p.id] = p);
+  if (!rm) $$('#brief button')[1].disabled = true;
+  if (!st) { $("#grid").innerHTML = `<p class="mute" style="padding:20px">No batch results. Run <code>python3 tools/dataset/batch.py data/cvcfp</code>.</p>`; return; }
+  $("#fseed").innerHTML = st.seeds.map((s,i) => `<button data-v="${s}" class="${i?"":"on"}">Seed ${s}</button>`).join("");
+  $$("#fseed button").forEach(b => b.onclick = () => { $$("#fseed button").forEach(x => x.classList.toggle("on", x===b)); D.seed = +b.dataset.v; D.shown = 24; renderGrid(); });
+  renderStats(); renderFail(); renderGrid();
+}
+const runsOf = k => (D[k]?.runs || []).filter(r => r.seed !== null);
+function renderStats(){
+  const R = runsOf("stress"), Q = runsOf("roomy"), n = R.length, plans = new Set(R.map(r => r.plan)).size;
+  const err = R.filter(r => r.status === "ERROR" || r.status === "CRASH").length;
+  const okR = Q.length ? pct(Q.filter(r => r.status === "OK").length, Q.length) : null;
+  const items = [[Object.keys(D.plans).length, "", "real floor plans", "CVC-FP dataset"], [n + Q.length, "", "generator runs", `${plans} plans × 5 seeds × ${Q.length ? 2 : 1} briefs`],
+    [pct(err,n), "%", "hard errors", "stress brief: no plan possible"], [okR ?? pct(R.filter(r=>r.status==="OK").length,n), "%", "fully OK", Q.length ? "roomy brief: every rule met" : "stress brief"]];
+  $("#stats").innerHTML = items.map(([v,suf,a,b]) => `<div class="stat"><span class="mono mute">${a}</span><b data-to="${v}" data-s="${suf}">0</b><small>${b}</small></div>`).join("");
+  $("#stats").addEventListener("inview", () => $$("#stats b").forEach(b => countUp(b, +b.dataset.to, b.dataset.s)), {once:true});
+  if ($("#stats").classList.contains("in")) $$("#stats b").forEach(b => countUp(b, +b.dataset.to, b.dataset.s));
+}
+function renderFail(){
+  const A = runsOf(D.brief), Bk = D.brief === "stress" ? "roomy" : "stress", B = runsOf(Bk);
+  $("#lg1").textContent = D.brief + " brief"; $("#lg2").textContent = B.length ? Bk + " brief" : "";
+  const count = R => { const c = {}; R.forEach(r => r.categories.forEach(k => c[k] = (c[k]||0)+1)); return c; };
+  const ca = count(A), cb = count(B), keys = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort((x,y) => (ca[y]||0)-(ca[x]||0)).slice(0, 11);
+  $("#cats").innerHTML = keys.map(k => `<div class="cat ${D.cat===k?"sel":""}" data-k="${k}"><span class="lbl">${k.replace(/_/g," ")}</span><div class="track"><div class="b1" style="width:0" data-w="${pct(ca[k]||0, A.length)}"></div><div class="b2" style="width:0" data-w="${B.length ? pct(cb[k]||0, B.length) : 0}"></div></div><span class="n">${pct(ca[k]||0, A.length)}%</span></div>`).join("");
+  requestAnimationFrame(() => requestAnimationFrame(() => $$("#cats [data-w]").forEach(el => el.style.width = el.dataset.w + "%")));
+  $$("#cats .cat").forEach(el => el.onclick = () => { D.cat = D.cat === el.dataset.k ? "" : el.dataset.k; D.shown = 24; renderFail(); renderGrid(); document.getElementById("data").scrollIntoView(); });
+  const band = a => a < 70 ? "< 70 m²" : a < 110 ? "70–110 m²" : a < 160 ? "110–160 m²" : "≥ 160 m²", order = ["< 70 m²","70–110 m²","110–160 m²","≥ 160 m²"];
+  const G = {}; A.forEach(r => { const k = band(r.metrics.footprint||0); G[k] = G[k] || {n:0,OK:0,W:0,E:0}; G[k].n++; G[k][r.status==="OK"?"OK":r.status==="WARNINGS"?"W":"E"]++; });
+  $("#bands").innerHTML = order.filter(k => G[k]).map(k => { const g = G[k];
+    return `<div class="band"><span class="mono">${k}</span><div class="stack"><i style="width:0;background:var(--ok)" data-w="${100*g.OK/g.n}"></i><i style="width:0;background:var(--warn)" data-w="${100*g.W/g.n}"></i><i style="width:0;background:var(--err)" data-w="${100*g.E/g.n}"></i></div><span class="mono mute" style="text-align:right">${g.n} runs</span></div>`; }).join("");
+  requestAnimationFrame(() => requestAnimationFrame(() => $$("#bands [data-w]").forEach(el => el.style.width = el.dataset.w + "%")));
+  const ok = r => r.status === "OK", e = r => r.status === "ERROR" || r.status === "CRASH";
+  const sA = pct(A.filter(ok).length, A.length), eA = pct(A.filter(e).length, A.length);
+  let txt = `<b>${D.brief === "stress" ? "Stress" : "Roomy"} brief:</b> ${sA}% of runs meet every rule, ${eA}% cannot make a plan at all. `;
+  if (B.length) { const sB = pct(B.filter(ok).length, B.length), eB = pct(B.filter(e).length, B.length);
+    txt += `With the ${Bk} brief it is ${sB}% OK. Errors stay at ${eA}% / ${eB}%: they come from outlines that are too small or too thin, not from the brief. `; }
+  txt += `Loosening the brief barely moves narrow rooms (88% → 80%), so the weakness is the generator: it splits space too evenly. Simple outlines (4–6 corners) pass far more often than complex ones.`;
+  $("#insight").innerHTML = txt;
+}
+$$("#brief button").forEach(b => b.onclick = () => { if (b.disabled) return; $$("#brief button").forEach(x => x.classList.toggle("on", x===b)); D.brief = b.dataset.v; D.shown = 24; renderFail(); renderGrid(); });
+$$("#fstatus button").forEach(b => b.onclick = () => { $$("#fstatus button").forEach(x => x.classList.toggle("on", x===b)); D.status = b.dataset.v; D.shown = 24; renderGrid(); });
+$("#fcat").onclick = () => { D.cat = ""; renderFail(); renderGrid(); };
+$("#more").onclick = () => { D.shown += 24; renderGrid(); };
+function renderGrid(){
+  const all = D[D.brief]?.runs || [];
+  let L = all.filter(r => r.seed === null ? (!D.cat && (D.status === "" || D.status === "SKIPPED_INPUT")) : r.seed === D.seed);
+  if (D.status) L = L.filter(r => r.status === D.status || (D.status === "ERROR" && r.status === "CRASH"));
+  if (D.cat) L = L.filter(r => (r.categories||[]).includes(D.cat));
+  $("#fcat").style.display = D.cat ? "" : "none"; $("#fcat").textContent = D.cat ? D.cat.replace(/_/g," ") + " ✕" : "";
+  $("#fcount").textContent = `${L.length} plans · ${D.brief} brief`;
+  $("#more").style.display = L.length > D.shown ? "" : "none";
+  $("#grid").innerHTML = L.slice(0, D.shown).map(r => { const p = D.plans[r.plan] || {};
+    const msg = (r.issues||[]).filter(i => !D.cat || i[1] === D.cat).slice(0,1).map(i => esc(i[2])).join("");
+    return `<div class="card" data-plan="${r.plan}" data-seed="${r.seed ?? 0}">
+      <div class="pic"><div class="lab"><span class="mono">No. ${r.plan}</span><span class="badge ${r.status}">${r.status.replace("_"," ")}</span></div>
+        <img loading="lazy" src="/data/previews/${r.plan}.png" alt="Architect's plan ${r.plan}">${r.plan_geom ? planSVG(r.plan_geom, p.entry_pt) : ""}</div>
+      <div class="meta"><h4>${r.metrics ? `${Math.round(r.metrics.footprint)} m² · ${r.brief.bedrooms} bed` : "Input skipped"}</h4>
+        <span class="mono mute">${r.metrics ? `architect ${p.real?.rooms ?? "?"} rooms / ours ${r.metrics.rooms}` : (r.input_flags||[]).join(" · ").replace(/_/g," ")}</span>
+        <div class="chips">${(r.categories||[]).slice(0,4).map(c => `<span>${c.replace(/_/g," ")}</span>`).join("")}</div>
+        ${msg ? `<p>${msg}</p>` : ""}</div></div>`; }).join("");
+  $$(".card").forEach(c => c.onclick = () => openPlan(c.dataset.plan, +c.dataset.seed));
+}
+function openPlan(id, seed){
+  const p = D.plans[id]; if (!p || !p.outline) return;
+  const run = (D[D.brief]?.runs || []).find(r => r.plan === id && r.seed === seed);
+  S.poly = p.outline.map(q => q.slice()); S.entry = p.entry_pt ? p.entry_pt.slice() : null; S.drawing = false;
+  S.ortho = isOrtho(S.poly); syncOrtho(); S.seed = seed; $("#seedv").textContent = seed;
+  if (run?.brief) { S.beds = run.brief.bedrooms; S.baths = run.brief.bathrooms || 1; $("#beds").textContent = S.beds; $("#baths").textContent = S.baths; }
+  fitView(); S.last = null; draw(); generate(); document.getElementById("play").scrollIntoView();
+}
+
+/* ---------- architecture diagram + pseudocode ---------- */
+(() => {
+  const N = {
+    rhino:  [20, 40, 170, 54, "Rhino / Grasshopper", "draws only", "grasshopper/service_client_component.py — sends the outline as JSON, draws rooms, walls and roof from the reply. No layout code runs in Grasshopper.", [1,2]],
+    web:    [20, 130, 170, 54, "Web page", "this page", "web/index.html — drag an outline, browse the dataset. Talks to the same service as Rhino.", [1,2]],
+    data:   [20, 250, 170, 54, "CVC-FP dataset", "121 plan masks", "Kaggle asutoshprad/floor-plan-dataset. Masks give walls, rooms, doors and windows of real French houses.", []],
+    extract:[20, 340, 170, 54, "extract_cvcfp.py", "mask → outline", "tools/dataset/extract_cvcfp.py — finds the building, simplifies it to an orthogonal outline, reads the scale from door widths, finds the front door.", []],
+    svc:    [290, 85, 170, 54, "HTTP service", "POST /api/generate", "service/server.py — Python standard library only. JSON in, JSON out. Any client that can send HTTP can use the model.", [0]],
+    batch:  [290, 300, 170, 54, "batch.py", "570 runs × 2 briefs", "tools/dataset/batch.py — runs every plan with 5 seeds and two briefs, classifies every warning, writes results.json and the report.", []],
+    api:    [550, 190, 190, 54, "housegen.api.run", "JSON contract", "housegen/api.py — the one entry point. Returns rooms, doors, walls, roof, metrics and every broken rule with a category.", [0]],
+    core:   [550, 300, 190, 120, "Model core", "plain Python", "housegen/*.py — programme → decomposition → wing layout (BSP) → paint → openings → structure → roof → checks. No Rhino imports.", [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]],
+    results:[290, 420, 170, 54, "results.json", "+ dataset_results.md", "data/cvcfp/results*.json — what the Dataset and Where-it-fails sections on this page read.", []],
+  };
+  const E = [["rhino","svc"],["web","svc"],["svc","api"],["data","extract"],["extract","batch"],["batch","api"],["api","core"],["batch","results"],["results","web"]];
+  const mid = (k, side) => { const [x,y,w,h] = N[k]; return side === "r" ? [x+w, y+h/2] : side === "l" ? [x, y+h/2] : side === "t" ? [x+w/2, y] : [x+w/2, y+h]; };
+  let s = `<rect class="zone" x="535" y="170" width="220" height="265" rx="6"/><text class="zl" x="545" y="162">MODEL · NO RHINO</text>
+           <rect class="zone" x="8" y="24" width="194" height="172" rx="6"/><text class="zl" x="12" y="16">CLIENTS</text>`;
+  E.forEach(([a,b],i) => { let p, q;
+    if (a==="results"&&b==="web") { p = mid(a,"l"); q = mid(b,"b"); s += `<path class="flow" data-a="${a}" data-b="${b}" d="M${p[0]},${p[1]} C${p[0]-90},${p[1]} ${q[0]},${q[1]+150} ${q[0]},${q[1]}"/>`; return; }
+    if (a==="api"&&b==="core") { p = mid(a,"b"); q = mid(b,"t"); }
+    else if (a==="data"&&b==="extract") { p = mid(a,"b"); q = mid(b,"t"); }
+    else if (a==="batch"&&b==="results") { p = mid(a,"b"); q = mid(b,"t"); }
+    else { p = mid(a,"r"); q = mid(b,"l"); }
+    const dx = (q[0]-p[0])/2; s += `<path class="flow" data-a="${a}" data-b="${b}" d="M${p[0]},${p[1]} C${p[0]+dx},${p[1]} ${q[0]-dx},${q[1]} ${q[0]},${q[1]}"/>`; });
+  for (const [k,[x,y,w,h,t,sub]] of Object.entries(N))
+    s += `<g class="node ${k==="core"||k==="api"?"core":""}" data-k="${k}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/><text x="${x+14}" y="${y+24}">${t}</text><text class="sub" x="${x+14}" y="${y+42}">${sub}</text></g>`;
+  $("#diagram").innerHTML = s;
+  const code = [
+    ["k","generate(outline, brief, seed, entry, garden):"],
+    ["", "  programme = rooms from brief, each with NDSS / LHDG min area + width"],
+    ["", "  usable    = outline offset inwards by the external wall"],
+    ["", "  if usable < Σ room minimums × 1.15:  ERROR footprint too small"],
+    ["", "  if widest part < narrowest bedroom:  ERROR footprint too narrow"],
+    ["", "  rng = Random(seed)"],
+    ["k","  repeat up to 40 tries:"],
+    ["", "    wings  = split outline into rectangles"],
+    ["", "    order  = day rooms → hall → night rooms"],
+    ["", "    each wing: hall / corridor band + BSP split into rooms"],
+    ["", "    paint  = clip rooms back to the real outline"],
+    ["", "    doors  = front door nearest entry, garden door to garden"],
+    ["", "    score  = hard (missing, unreachable, no window, < min)"],
+    ["", "           + soft (proportions, entry and garden fit)"],
+    ["", "    keep best; stop early when no rule is broken"],
+    ["c","  # 3D: walls, glazing, RC grid + slab checks, roof"],
+    ["", "  status = OK | WARNINGS | ERROR"],
+    ["", "  issues = one line + category per broken rule"],
+    ["k","  return house as JSON"]];
+  $("#code").innerHTML = code.map(([c,t],i) => `<span class="ln ${c}" data-i="${i}">${esc(t)}</span>`).join("");
+  const info = $("#nodeinfo");
+  $$("#diagram .node").forEach(g => {
+    g.onmouseenter = () => { const k = g.dataset.k, n = N[k]; info.innerHTML = `<span class="mono pink">${n[4]}</span><br>${esc(n[6])}`;
+      $$("#diagram .flow").forEach(f => f.classList.toggle("hot", f.dataset.a === k || f.dataset.b === k));
+      $$("#code .ln").forEach(l => l.classList.toggle("on", n[7].includes(+l.dataset.i))); g.classList.add("on"); };
+    g.onmouseleave = () => { $$("#diagram .flow").forEach(f => f.classList.remove("hot")); $$("#code .ln").forEach(l => l.classList.remove("on")); g.classList.remove("on"); };
+  });
+})();
+
+/* ---------- boot ---------- */
+(async () => {
+  try { META = await fetch("/api/meta").then(r => r.json()); $("#svc").innerHTML = `model service &middot; <span class="pink">${META.schema}</span>`; }
+  catch (e) { $("#svc").innerHTML = `<span class="offline">model service offline</span>`; }
+  fitView(); draw(); generate(); loadData();
+})();
+</script>
+</body>
+</html>

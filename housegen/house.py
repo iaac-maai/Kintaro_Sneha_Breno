@@ -278,7 +278,7 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
                 continue
         try:
             rooms, is_path, wings = layout(approx, program.rooms, P, rng)
-        except (ValueError, ZeroDivisionError, IndexError):
+        except (ValueError, ZeroDivisionError, IndexError, TypeError):   # TypeError: CVC-FP plan 16
             continue
         painted = paint(center, rooms)
         keep = [k for k in range(len(rooms)) if painted.loops.get(k)]
