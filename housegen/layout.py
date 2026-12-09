@@ -94,10 +94,71 @@ def build_sequence(rooms, rng):
 
 
 # ------------------------------------------------------------------ wings
+THIN = 2.4      # wings thinner than this cannot hold a room at its minimum width
+FILL = 0.7      # merge a thin wing into a neighbour when the merged box is this full
+
+
+def _overlap(a, b):
+    return max(0.0, min(a.x1, b.x1) - max(a.x0, b.x0)) * \
+        max(0.0, min(a.y1, b.y1) - max(a.y0, b.y0))
+
+
+def _connected(rects):
+    if len(rects) <= 1:
+        return True
+    from .geometry import adjacency
+    adj = adjacency(rects)
+    seen, stack = {0}, [0]
+    while stack:
+        for j in adj[stack.pop()]:
+            if j not in seen:
+                seen.add(j)
+                stack.append(j)
+    return len(seen) == len(rects)
+
+
+def consolidate(rects, thin=None, fill=None):
+    """Remove wings too thin for any room.
+
+    Small steps in an outline (a porch, a 20 cm jog, a bay) make the slab decomposition cut
+    the whole plan into slices 1-2 m thick, and every room put in such a slice ends up
+    below its minimum width (CVC-FP dataset: ~35% of too-narrow rooms). A thin slice is
+    merged into a neighbour when their bounding box is mostly filled (the overhang outside
+    the real outline is clipped away later by paint), otherwise dropped: paint gives its
+    area to the nearest rooms. Slices that are the only link between wings are kept."""
+    thin = THIN if thin is None else thin
+    fill = FILL if fill is None else fill
+    rects = list(rects)
+    changed = True
+    while changed and len(rects) > 1:
+        changed = False
+        for t in sorted([r for r in rects if r.min_dim < thin], key=lambda r: r.min_dim):
+            others = [r for r in rects if r is not t]
+            best = None
+            for n in others:
+                if seg_length(shared_edge(t, n)) < 0.5:
+                    continue
+                u = Rect(min(t.x0, n.x0), min(t.y0, n.y0), max(t.x1, n.x1), max(t.y1, n.y1))
+                f = (t.area + n.area) / u.area
+                if f < fill or any(_overlap(u, o) > 1e-6 for o in others if o is not n):
+                    continue
+                if best is None or f > best[0]:
+                    best = (f, n, u)
+            if best is not None:
+                rects = [best[2] if r is best[1] else r for r in others]
+                changed = True
+                break
+            if _connected(others):
+                rects = others
+                changed = True
+                break
+    return rects
+
+
 def choose_decomposition(pts, rng):
     best = None
     for axis in ("x", "y"):
-        rects = decompose(pts, axis)
+        rects = consolidate(decompose(pts, axis))
         ordered, is_path = order_as_chain(rects)
         score = (0 if is_path else 50) + 8 * len(rects)
         score += sum(15 for r in rects if r.min_dim < 2.4)
@@ -306,6 +367,12 @@ def layout_band(band, axis, rooms, start_low, corridor_low, P):
         # tight: rooms above their minimum give way first
         t = (L - sum(flo)) / max(sum(pref) - sum(flo), 1e-9)
         widths = [f + t * (p - f) for f, p in zip(flo, pref)]
+    elif sum(mws) <= L:
+        # very tight: every room keeps its minimum width (a hard standard), and the
+        # length left over goes to the rooms furthest below their minimum area
+        short = [f - mw for f, mw in zip(flo, mws)]
+        ss = sum(short) or 1.0
+        widths = [mw + (L - sum(mws)) * s / ss for mw, s in zip(mws, short)]
     else:
         widths = [f * L / sum(flo) for f in flo]
     out = []
@@ -339,7 +406,8 @@ def _partition(rooms, dA, dB, L, P, rng):
             continue
         fa = _band_demand(A, dA, iw) / L if A else 0.0
         fb = _band_demand(B, dB, iw) / L if B else 0.0
-        cost = abs(fa - fb) + 2 * max(0.0, fa - 1) + 2 * max(0.0, fb - 1)
+        # overfilling a band forces rooms below their minimum width: weigh it heavily
+        cost = abs(fa - fb) + 12 * max(0.0, fa - 1) + 12 * max(0.0, fb - 1)
         if not A or not B:
             cost += 0.3
         if 0 < k < len(rooms) and rooms[k].kind == "ensuite" and rooms[k].pair == rooms[k - 1].name:

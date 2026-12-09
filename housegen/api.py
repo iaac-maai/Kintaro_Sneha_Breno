@@ -32,6 +32,7 @@ CATEGORIES = (
     ("too narrow for the", "outline_too_thin"),
     ("No layout could be made", "no_layout"),
     ("did not fit inside", "room_missing"),
+    ("more than one piece", "room_split"),
     ("branches", "wings_not_connected"),
     ("cannot be reached", "room_unreachable"),
     ("no outside wall for a window", "room_without_window"),

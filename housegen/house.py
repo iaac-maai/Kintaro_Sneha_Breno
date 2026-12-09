@@ -293,7 +293,7 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
                               if a in remap and b in remap}
             rooms = [rooms[k] for k in keep]
         for k, r in enumerate(rooms):
-            r.loop_local = painted.loops[k][0]
+            r.loop_local = max(painted.loops[k], key=lambda lp: abs(parea(lp)))
         openings = plan_openings(rooms, painted, center, P, rng,
                                  _local(entry_pt, ang, pivot), _local(garden_pt, ang, pivot))
         for k, r in enumerate(rooms):
@@ -301,6 +301,8 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
             r.area, r.width, r.length = measure(r.net_local)
         hard, soft = _evaluate(rooms, openings, missing, _local(garden_pt, ang, pivot),
                                _local(entry_pt, ang, pivot), scale)
+        # a room painted in several pieces loses the small ones: never prefer that layout
+        hard += 40.0 * sum(len(painted.loops[k]) - 1 for k in range(len(rooms)))
         cand = (hard, soft, t, ang, center, rooms, painted, openings, is_path, missing)
         if best is None or (hard, soft) < (best[0], best[1]):
             best = cand
@@ -318,6 +320,10 @@ def generate(boundary, seed=0, bedrooms=2, doubles=None, bathrooms=1, ensuite=Fa
 
     hard, soft, t, ang, center, rooms, painted, openings, is_path, missing = best
     house.hard, house.soft, house.attempt, house.angle = hard, soft, t, ang
+    for k, r in enumerate(rooms):
+        if len(painted.loops.get(k, [])) > 1:
+            house.issues.append(("WARN", "%s came out in more than one piece; only the largest "
+                                         "is drawn." % r.name))
     house.approximated = ortho_frame is None
 
     # ---- walls, structure (plan frame), then everything to world coordinates

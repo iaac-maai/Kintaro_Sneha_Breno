@@ -95,20 +95,36 @@ python3 tools/dataset/extract_cvcfp.py data/raw data/cvcfp
 
 ## Dataset results in one table
 
-114 usable CVC-FP plans × 5 seeds, two briefs (`docs/dataset_results.md`, `docs/dataset_results_roomy.md`):
+114 usable CVC-FP plans × 5 seeds, two briefs (`docs/dataset_results.md`, `docs/dataset_results_roomy.md`).
+v1 = first dataset run; v2 = after the room-width fix (thin-wing consolidation).
 
-| | stress brief (fill 0.97) | roomy brief (fill 0.80) |
-|---|---:|---:|
-| runs fully OK | 2% | 7% |
-| runs with warnings | 79% | 75% |
-| runs ERROR (no plan possible) | 18% | 18% |
-| crashes | 0 (13 before the fix) | 0 |
-| plans with at least one OK seed | 6% | 12% |
-| rooms below minimum width | 88% | 80% |
-| OK rate, 4–6 corner outlines | 0% | 27% |
-| OK rate, 13+ corner outlines | 1% | 1% |
+| | stress v1 | stress v2 | roomy v1 | roomy v2 |
+|---|---:|---:|---:|---:|
+| runs fully OK | 2.5% | 4.4% | 6.8% | 9.6% |
+| runs ERROR (no plan possible) | 18.4% | 18.4% | 18.4% | 18.4% |
+| plans with at least one OK seed | 6.1% | 10.5% | 12.3% | 18.4% |
+| runs with a room below min width | 87.5% | 81.8% | 80.0% | 72.8% |
+| narrow-room violations (count) | 2045 | 1814 | 1496 | 1320 |
+| runs with a room without a window | 24.0% | 16.1% | 19.8% | 11.1% |
+| runs with an unreachable room | 16.8% | 7.9% | 14.9% | 6.5% |
+| crashes | 13 → 0 (fixed before v1 summary) | 0 | 0 | 0 |
 
 Reading: errors are input-driven (outlines under ~70 m² or with wings thinner than two walls)
-and do not change with the brief. Warnings are generator-driven: even with 20% slack most
-layouts leave a room below the NDSS / Metric Handbook minimum width, because the BSP split
-divides wings too evenly. Simple outlines respond to a looser brief; complex ones do not.
+and do not change with the brief or the fix. Warnings are generator-driven.
+
+### The v2 room-width fix
+
+Diagnosis on the dataset: 75% of too-narrow rooms were already too narrow in the layout
+rectangles (before clipping to the outline). Of those, half sat in hall bands holding more
+rooms than their length allows, and a third were alone in a wing thinner than their minimum
+width. Those thin wings came from small jogs in the outline (porches, 20 cm steps) that make
+the slab decomposition slice the whole plan into 1-2 m strips.
+
+Fix (`housegen/layout.py`): `consolidate()` merges a wing thinner than 2.4 m into a neighbour
+when their bounding box is at least 70% full, or drops it (paint gives its area to the nearest
+rooms) unless it is the only link between wings. Hall bands now keep every room at its minimum
+width when they can and let area give way instead; overfilling one side of a hall is weighted
+6x more. Layouts that paint a room in several pieces are penalised (`house.py`).
+
+Still open: hall bands that hold more rooms than fit (the remaining main cause), the front
+door landing outside the entrance hall (~25%), and outlines too small or thin (18% errors).

@@ -584,7 +584,10 @@ function renderFail(){
   let txt = `<b>${D.brief === "stress" ? "Stress" : "Roomy"} brief:</b> ${sA}% of runs meet every rule, ${eA}% cannot make a plan at all. `;
   if (B.length) { const sB = pct(B.filter(ok).length, B.length), eB = pct(B.filter(e).length, B.length);
     txt += `With the ${Bk} brief it is ${sB}% OK. Errors stay at ${eA}% / ${eB}%: they come from outlines that are too small or too thin, not from the brief. `; }
-  txt += `Loosening the brief barely moves narrow rooms (88% → 80%), so the weakness is the generator: it splits space too evenly. Simple outlines (4–6 corners) pass far more often than complex ones.`;
+  const nar = R => pct(R.filter(r => r.categories.includes("room_too_narrow")).length, R.length);
+  if (B.length) { const [st, rm] = D.brief === "stress" ? [A, B] : [B, A];
+    txt += `Loosening the brief only moves narrow rooms from ${nar(st)}% to ${nar(rm)}%, so most of the weakness is in the generator, not the brief. `; }
+  txt += `v2 fixed the biggest cause (outline jogs slicing plans into 1.8 m strips): rooms without a window and unreachable rooms roughly halved.`;
   $("#insight").innerHTML = txt;
 }
 $$("#brief button").forEach(b => b.onclick = () => { if (b.disabled) return; $$("#brief button").forEach(x => x.classList.toggle("on", x===b)); D.brief = b.dataset.v; D.shown = 24; renderFail(); renderGrid(); });
