@@ -470,9 +470,9 @@ async function generate(){
   if (S.entry) req.entry_pt = S.entry;
   const t = performance.now();
   try {
-    const o = await fetch("/api/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(req)}).then(r => r.json());
+    const o = await MODEL.generate(req);
     S.last = o; showResult(o, req, Math.round(performance.now()-t));
-  } catch (e) { $("#badge").className = "badge ERROR"; $("#badge").textContent = "OFFLINE"; $("#issues").innerHTML = `<li class="offline">Model service not reachable. Start it with <code>python3 service/server.py</code>.</li>`; }
+  } catch (e) { $("#badge").className = "badge ERROR"; $("#badge").textContent = "OFFLINE"; $("#issues").innerHTML = `<li class="offline">Model not available: ${esc(e.message || e)}</li>`; }
   S.inflight = false; $("#board").classList.remove("busy");
   draw();
   if (S.dirty) { S.dirty = false; generate(); }
@@ -547,7 +547,7 @@ $$("#mode button").forEach(b => b.onclick = () => { $$("#mode button").forEach(x
 const D = { stress: null, roomy: null, plans: {}, brief: "stress", status: "", seed: 0, cat: "", shown: 24 };
 async function loadData(){
   const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [st, rm, pl] = await Promise.all([get("/data/results.json"), get("/data/results_roomy.json"), get("/data/plans.json")]);
+  const [st, rm, pl] = await Promise.all([get("data/results.json"), get("data/results_roomy.json"), get("data/plans.json")]);
   D.stress = st; D.roomy = rm; (pl?.plans || []).forEach(p => D.plans[p.id] = p);
   if (!rm) $$('#brief button')[1].disabled = true;
   if (!st) { $("#grid").innerHTML = `<p class="mute" style="padding:20px">No batch results. Run <code>python3 tools/dataset/batch.py data/cvcfp</code>.</p>`; return; }
@@ -606,7 +606,7 @@ function renderGrid(){
     const msg = (r.issues||[]).filter(i => !D.cat || i[1] === D.cat).slice(0,1).map(i => esc(i[2])).join("");
     return `<div class="card" data-plan="${r.plan}" data-seed="${r.seed ?? 0}">
       <div class="pic"><div class="lab"><span class="mono">No. ${r.plan}</span><span class="badge ${r.status}">${r.status.replace("_"," ")}</span></div>
-        <img loading="lazy" src="/data/previews/${r.plan}.png" alt="Architect's plan ${r.plan}">${r.plan_geom ? planSVG(r.plan_geom, p.entry_pt) : ""}</div>
+        <img loading="lazy" src="data/previews/${r.plan}.png" alt="Architect's plan ${r.plan}">${r.plan_geom ? planSVG(r.plan_geom, p.entry_pt) : ""}</div>
       <div class="meta"><h4>${r.metrics ? `${Math.round(r.metrics.footprint)} m² · ${r.brief.bedrooms} bed` : "Input skipped"}</h4>
         <span class="mono mute">${r.metrics ? `architect ${p.real?.rooms ?? "?"} rooms / ours ${r.metrics.rooms}` : (r.input_flags||[]).join(" · ").replace(/_/g," ")}</span>
         <div class="chips">${(r.categories||[]).slice(0,4).map(c => `<span>${c.replace(/_/g," ")}</span>`).join("")}</div>
@@ -629,7 +629,7 @@ function openPlan(id, seed){
     web:    [20, 130, 170, 54, "Web page", "this page", "web/index.html — drag an outline, browse the dataset. Talks to the same service as Rhino.", [1,2]],
     data:   [20, 250, 170, 54, "CVC-FP dataset", "121 plan masks", "Kaggle asutoshprad/floor-plan-dataset. Masks give walls, rooms, doors and windows of real French houses.", []],
     extract:[20, 340, 170, 54, "extract_cvcfp.py", "mask → outline", "tools/dataset/extract_cvcfp.py — finds the building, simplifies it to an orthogonal outline, reads the scale from door widths, finds the front door.", []],
-    svc:    [290, 85, 170, 54, "HTTP service", "POST /api/generate", "service/server.py — Python standard library only. JSON in, JSON out. Any client that can send HTTP can use the model.", [0]],
+    svc:    [290, 85, 170, 54, "HTTP service", "POST /api/generate", "service/server.py — Python standard library only. JSON in, JSON out. On the public website there is no server: the same housegen package runs in your browser (Pyodide).", [0]],
     batch:  [290, 300, 170, 54, "batch.py", "570 runs × 2 briefs", "tools/dataset/batch.py — runs every plan with 5 seeds and two briefs, classifies every warning, writes results.json and the report.", []],
     api:    [550, 190, 190, 54, "housegen.api.run", "JSON contract", "housegen/api.py — the one entry point. Returns rooms, doors, walls, roof, metrics and every broken rule with a category.", [0]],
     core:   [550, 300, 190, 120, "Model core", "plain Python", "housegen/*.py — programme → decomposition → wing layout (BSP) → paint → openings → structure → roof → checks. No Rhino imports.", [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]],
@@ -679,11 +679,41 @@ function openPlan(id, seed){
   });
 })();
 
+/* ---------- model backend ---------- */
+// Local: the Python service (service/server.py). Static hosting (GitHub Pages): the same
+// housegen package runs in the browser through Pyodide in a Web Worker (model_worker.js).
+const MODEL = (() => {
+  let mode = null, worker = null, seq = 0; const waiting = {};
+  function viaWorker(op, body){
+    if (!worker) { worker = new Worker("model_worker.js");
+      worker.onmessage = e => { const w = waiting[e.data.id]; delete waiting[e.data.id]; e.data.ok ? w.res(e.data.out) : w.rej(new Error(e.data.err)); }; }
+    return new Promise((res, rej) => { const id = ++seq; waiting[id] = {res, rej}; worker.postMessage({id, op, body}); });
+  }
+  async function detect(){
+    if (mode) return mode;
+    try { const c = new AbortController(); setTimeout(() => c.abort(), 1500);
+      const r = await fetch("api/meta", {signal: c.signal}); if (r.ok && (r.headers.get("content-type")||"").includes("json")) return mode = "http"; } catch (e) {}
+    return mode = "browser";
+  }
+  return {
+    async meta(){ return (await detect()) === "http" ? fetch("api/meta").then(r => r.json()) : viaWorker("meta"); },
+    async generate(req){ return (await detect()) === "http"
+      ? fetch("api/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(req)}).then(r => r.json())
+      : viaWorker("generate", req); },
+    get mode(){ return mode; }
+  };
+})();
+
 /* ---------- boot ---------- */
 (async () => {
-  try { META = await fetch("/api/meta").then(r => r.json()); $("#svc").innerHTML = `model service &middot; <span class="pink">${META.schema}</span>`; }
-  catch (e) { $("#svc").innerHTML = `<span class="offline">model service offline</span>`; }
-  fitView(); draw(); generate(); loadData();
+  loadData();
+  fitView(); draw();
+  $("#badge").textContent = "LOADING MODEL…"; $("#timing").textContent = "";
+  try {
+    META = await MODEL.meta();
+    $("#svc").innerHTML = (MODEL.mode === "http" ? "model service" : "model running in your browser") + ` &middot; <span class="pink">${META.schema}</span>`;
+  } catch (e) { $("#svc").innerHTML = `<span class="offline">model unavailable</span>`; }
+  draw(); generate(); if (D.stress) renderGrid();
 })();
 </script>
 </body>

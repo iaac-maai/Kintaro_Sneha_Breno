@@ -237,3 +237,6 @@ video/
 
 # Kaggle CVC-FP download (licence unknown: keep out of the repo)
 data/raw/
+
+# built website (tools/build_site.py)
+_site/
