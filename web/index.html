@@ -691,6 +691,7 @@ const MODEL = (() => {
   }
   async function detect(){
     if (mode) return mode;
+    if (location.hostname.endsWith("github.io") || location.protocol === "file:") return mode = "browser";
     try { const c = new AbortController(); setTimeout(() => c.abort(), 1500);
       const r = await fetch("api/meta", {signal: c.signal}); if (r.ok && (r.headers.get("content-type")||"").includes("json")) return mode = "http"; } catch (e) {}
     return mode = "browser";
